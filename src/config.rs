@@ -91,6 +91,19 @@ impl Side {
     }
 }
 
+/// Alineación del bloque de botones y apps a lo largo de la taskbar.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskbarAlign {
+    /// Estilo Win11: bloque centrado y bandeja al final.
+    #[default]
+    Center,
+    /// Estilo Win10: botones y apps pegados al inicio del eje.
+    Start,
+    /// Botones y apps pegados al final del eje, antes de la bandeja.
+    End,
+}
+
 /// Taskbar estilo Windows (feature `taskbar`).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(default)]
@@ -99,6 +112,10 @@ pub struct TaskbarConfig {
     pub side: Side,
     pub size: u32,
     pub autohide: bool,
+    /// Posición de Inicio/Buscar/Ver tareas + apps en el eje de la barra.
+    pub align: TaskbarAlign,
+    /// Mostrar los botones de sistema y su separador.
+    pub tools: bool,
 }
 
 impl Default for TaskbarConfig {
@@ -108,6 +125,8 @@ impl Default for TaskbarConfig {
             side: Side::Bottom,
             size: 48,
             autohide: false,
+            align: TaskbarAlign::Center,
+            tools: true,
         }
     }
 }
@@ -547,6 +566,16 @@ mod tests {
         assert_eq!(StripSize::Pixels(9999).resolve(768.0), 384);
         assert_eq!(StripSize::Fraction(0.9).resolve(1000.0), 500);
         assert_eq!(StripSize::Fraction(0.0).resolve(1000.0), 50);
+    }
+
+    #[test]
+    fn taskbar_align_and_tools_parse_with_defaults() {
+        let default: Config = toml::from_str("").unwrap();
+        assert_eq!(default.taskbar.align, TaskbarAlign::Center);
+        assert!(default.taskbar.tools);
+        let cfg: Config = toml::from_str("[taskbar]\nalign = \"start\"\ntools = false\n").unwrap();
+        assert_eq!(cfg.taskbar.align, TaskbarAlign::Start);
+        assert!(!cfg.taskbar.tools);
     }
 
     #[test]

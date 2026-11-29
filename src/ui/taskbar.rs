@@ -10,7 +10,7 @@
 
 use super::*;
 use crate::{
-    config::{Side, TaskbarConfig},
+    config::{Side, TaskbarAlign, TaskbarConfig},
     shared::DockAction,
 };
 
@@ -353,10 +353,10 @@ const OVERFLOW_W: f32 = 240.0;
 /// Colocación de los elementos de la barra a lo largo de su eje.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
-    /// Botones de sistema: Inicio, Buscar y Ver tareas.
-    pub tools: [egui::Rect; 3],
-    /// Centro del separador entre los botones de sistema y las apps.
-    pub separator: egui::Pos2,
+    /// Botones de sistema: Inicio, Buscar y Ver tareas (vacío si `taskbar.tools = false`).
+    pub tools: Vec<egui::Rect>,
+    /// Centro del separador, solo si hay botones de sistema y apps.
+    pub separator: Option<egui::Pos2>,
     /// Celdas de las apps que caben, en orden.
     pub apps: Vec<egui::Rect>,
     /// Botón «más» si hay apps que no caben (ocupa la celda siguiente a la última app).
@@ -365,20 +365,22 @@ pub struct Plan {
     pub item: f32,
 }
 
-/// Coloca los botones de sistema, el separador y las apps de `app_count` en `bar`, centrados en
-/// su eje y sin pasar del 62 % de su largo. Si no caben todas, la última celda pasa a ser el
-/// botón «más».
-pub fn plan(cfg: &TaskbarConfig, bar: egui::Rect, app_count: usize) -> Plan {
+/// Coloca los botones de sistema, el separador y las apps de `app_count` en `bar`, sin pasar del
+/// 62 % de su largo. `align` decide si el bloque va al inicio, al centro (Win11) o al final, y
+/// `tray` es el espacio que la bandeja ocupa al final del eje. Si no caben todas, la última celda
+/// pasa a ser el botón «más».
+pub fn plan(cfg: &TaskbarConfig, bar: egui::Rect, app_count: usize, tray: f32) -> Plan {
     let horizontal = cfg.side.is_horizontal();
     let item = cell_size(cfg);
     let slot = item + GAP;
-    let axis = if horizontal {
-        bar.width()
+    let (axis, bar_min, bar_max, center) = if horizontal {
+        (bar.width(), bar.min.x, bar.max.x, bar.center().x)
     } else {
-        bar.height()
+        (bar.height(), bar.min.y, bar.max.y, bar.center().y)
     };
-    let tools_len = 3.0 * slot - GAP;
-    let avail = axis * 0.62 - tools_len - SEP;
+    let tools_len = if cfg.tools { 3.0 * slot - GAP } else { 0.0 };
+    let sep_space = if cfg.tools { SEP } else { 0.0 };
+    let avail = axis * 0.62 - tools_len - sep_space;
     // Celdas que caben tras los botones de sistema (cada una ocupa `slot`, la última sin hueco).
     let room = (((avail + GAP) / slot).floor().max(0.0)) as usize;
     let (visible, needs_more) = if app_count <= room {
@@ -387,34 +389,67 @@ pub fn plan(cfg: &TaskbarConfig, bar: egui::Rect, app_count: usize) -> Plan {
         (room.saturating_sub(1), true)
     };
     let slots = visible + usize::from(needs_more);
-    let total = tools_len
-        + if slots > 0 {
-            SEP + slots as f32 * slot - GAP
-        } else {
-            0.0
-        };
-    let center = if horizontal {
-        bar.center().x
+    let sep = if slots > 0 { sep_space } else { 0.0 };
+    let apps_len = if slots > 0 {
+        slots as f32 * slot - GAP
     } else {
-        bar.center().y
+        0.0
     };
-    let start = center - total / 2.0;
+    let total = tools_len + sep + apps_len;
     let at = |along: f32| cell(bar, horizontal, along, item);
-    let first_app = start + tools_len + SEP;
-    let sep_along = start + tools_len + SEP / 2.0;
+    let max_start = (bar_max - total - tray.max(0.0)).max(bar_min);
+    let start = match cfg.align {
+        TaskbarAlign::Start => bar_min,
+        TaskbarAlign::Center => (center - total / 2.0).clamp(bar_min, max_start),
+        TaskbarAlign::End => max_start,
+    };
+    let first_app = start + tools_len + sep;
+    let sep_along = start + tools_len + sep / 2.0;
     Plan {
-        tools: [at(start), at(start + slot), at(start + 2.0 * slot)],
-        separator: if horizontal {
-            egui::pos2(sep_along, bar.center().y)
+        tools: if cfg.tools {
+            (0..3).map(|i| at(start + i as f32 * slot)).collect()
         } else {
-            egui::pos2(bar.center().x, sep_along)
+            Vec::new()
         },
+        separator: (sep > 0.0).then(|| {
+            if horizontal {
+                egui::pos2(sep_along, bar.center().y)
+            } else {
+                egui::pos2(bar.center().x, sep_along)
+            }
+        }),
         apps: (0..visible)
             .map(|i| at(first_app + i as f32 * slot))
             .collect(),
         more: needs_more.then(|| at(first_app + visible as f32 * slot)),
         item,
     }
+}
+
+/// Espacio que ocupa la bandeja a lo largo del eje: iconos, reloj/fecha, márgenes y una pequeña
+/// separación para que `align = "end"` no pegue las apps al reloj.
+fn tray_span(
+    ui: &egui::Ui,
+    cfg: &TaskbarConfig,
+    tray_len: usize,
+    time: &str,
+    date: &str,
+    palette: Palette,
+) -> f32 {
+    let icons = tray_len as f32 * cell_size(cfg) * 0.6;
+    let measure = |text: &str, size: f32, color: Color32| {
+        ui.painter()
+            .layout_no_wrap(text.to_string(), egui::FontId::proportional(size), color)
+            .size()
+    };
+    let (clock, slack) = if cfg.side.is_horizontal() {
+        let t = measure(time, TEXT_BODY, palette.text).x;
+        let d = measure(date, TEXT_CAPTION, palette.muted).x;
+        (t.max(d), 22.0)
+    } else {
+        (measure(time, TEXT_CAPTION, palette.text).y, 24.0)
+    };
+    icons + clock + slack
 }
 
 fn row_height(cfg: &TaskbarConfig) -> f32 {
@@ -503,8 +538,14 @@ pub(super) fn draw_taskbar(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
         StrokeKind::Middle,
     );
 
+    let time = Local::now().format("%H:%M").to_string();
+    let date = short_date();
+    let tray = tray_icons(state, palette);
+    let step = cell_size(&cfg) * 0.6;
+    let tray_width = tray_span(ui, &cfg, tray.len(), &time, &date, palette);
+
     let apps = items(state);
-    let layout = plan(&cfg, bar, apps.len());
+    let layout = plan(&cfg, bar, apps.len(), tray_width);
     let item = layout.item;
     let font = item * 0.5;
 
@@ -541,20 +582,22 @@ pub(super) fn draw_taskbar(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
     }
 
     // Separador fino entre los botones de sistema y las apps (como en el mockup).
-    let half = item * 0.3;
-    let (a, b) = if horizontal {
-        (
-            egui::pos2(layout.separator.x, layout.separator.y - half),
-            egui::pos2(layout.separator.x, layout.separator.y + half),
-        )
-    } else {
-        (
-            egui::pos2(layout.separator.x - half, layout.separator.y),
-            egui::pos2(layout.separator.x + half, layout.separator.y),
-        )
-    };
-    ui.painter()
-        .line_segment([a, b], Stroke::new(1.0, palette.border));
+    if let Some(separator) = layout.separator {
+        let half = item * 0.3;
+        let (a, b) = if horizontal {
+            (
+                egui::pos2(separator.x, separator.y - half),
+                egui::pos2(separator.x, separator.y + half),
+            )
+        } else {
+            (
+                egui::pos2(separator.x - half, separator.y),
+                egui::pos2(separator.x + half, separator.y),
+            )
+        };
+        ui.painter()
+            .line_segment([a, b], Stroke::new(1.0, palette.border));
+    }
 
     for (i, (app, rect)) in apps.iter().zip(layout.apps.iter().copied()).enumerate() {
         let active = state
@@ -639,10 +682,6 @@ pub(super) fn draw_taskbar(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
     }
 
     // ── Bandeja: anclada al borde final, con el estado real ─────────────────
-    let time = Local::now().format("%H:%M").to_string();
-    let date = short_date();
-    let tray = tray_icons(state, palette);
-    let step = item * 0.6;
     if horizontal {
         let mut x = bar.max.x - 8.0;
         for (i, icon) in tray.iter().enumerate().rev() {
@@ -867,7 +906,7 @@ mod tests {
     fn few_apps_fit_without_a_more_button_and_are_centered() {
         let c = cfg(Side::Bottom, 48);
         let b = bar(Side::Bottom, 48.0);
-        let p = plan(&c, b, 4);
+        let p = plan(&c, b, 4, 0.0);
         assert_eq!(p.apps.len(), 4);
         assert!(p.more.is_none());
         // Centrado: el bloque (primer botón a última app) es simétrico respecto al centro.
@@ -883,7 +922,7 @@ mod tests {
 
     #[test]
     fn without_apps_only_the_tool_buttons_are_laid_out() {
-        let p = plan(&cfg(Side::Bottom, 48), bar(Side::Bottom, 48.0), 0);
+        let p = plan(&cfg(Side::Bottom, 48), bar(Side::Bottom, 48.0), 0, 0.0);
         assert!(p.apps.is_empty() && p.more.is_none());
         assert!(p.tools[0].max.x <= p.tools[1].min.x && p.tools[1].max.x <= p.tools[2].min.x);
     }
@@ -892,7 +931,7 @@ mod tests {
     fn many_apps_overflow_into_a_more_button_that_fits() {
         let c = cfg(Side::Bottom, 48);
         let b = bar(Side::Bottom, 48.0);
-        let p = plan(&c, b, 60);
+        let p = plan(&c, b, 60, 0.0);
         let more = p.more.expect("sobran apps: debe haber botón «más»");
         assert!(p.apps.len() < 60);
         // El botón «más» sigue a la última app, dentro de la barra y del 62 % del ancho.
@@ -908,7 +947,7 @@ mod tests {
         for side in [Side::Bottom, Side::Top, Side::Left, Side::Right] {
             let c = cfg(side, 48);
             let b = bar(side, 48.0);
-            let p = plan(&c, b, 6);
+            let p = plan(&c, b, 6, 0.0);
             let horizontal = side.is_horizontal();
             for r in p.tools.iter().chain(p.apps.iter()) {
                 assert!(b.contains_rect(*r), "{side:?}: {r:?} fuera de {b:?}");
@@ -921,13 +960,68 @@ mod tests {
                 assert!(off.abs() < 0.5);
             }
             // El separador queda entre los botones de sistema y la primera app.
+            let separator = p.separator.expect("con botones y apps hay separador");
             let (sep, last_tool, first_app) = if horizontal {
-                (p.separator.x, p.tools[2].max.x, p.apps[0].min.x)
+                (separator.x, p.tools[2].max.x, p.apps[0].min.x)
             } else {
-                (p.separator.y, p.tools[2].max.y, p.apps[0].min.y)
+                (separator.y, p.tools[2].max.y, p.apps[0].min.y)
             };
             assert!(last_tool < sep && sep < first_app, "{side:?}");
         }
+    }
+
+    #[test]
+    fn tools_off_removes_buttons_and_separator() {
+        let c = TaskbarConfig {
+            tools: false,
+            ..cfg(Side::Bottom, 48)
+        };
+        let b = bar(Side::Bottom, 48.0);
+        let p = plan(&c, b, 4, 0.0);
+        assert!(p.tools.is_empty() && p.separator.is_none());
+        assert_eq!(p.apps.len(), 4);
+        assert!(p.apps.iter().all(|r| b.contains_rect(*r)));
+        // El bloque sigue centrado y no reserva hueco para los botones.
+        let left = p.apps[0].min.x;
+        let right = p.apps.last().unwrap().max.x;
+        assert!(((left + right) / 2.0 - b.center().x).abs() < 0.5);
+    }
+
+    #[test]
+    fn align_anchors_the_block_without_covering_the_tray() {
+        let tray = 200.0;
+        let b = bar(Side::Bottom, 48.0);
+        for tools in [true, false] {
+            for align in [TaskbarAlign::Start, TaskbarAlign::End] {
+                let c = TaskbarConfig {
+                    align,
+                    tools,
+                    ..cfg(Side::Bottom, 48)
+                };
+                let p = plan(&c, b, 4, tray);
+                let left = if tools {
+                    p.tools[0].min.x
+                } else {
+                    p.apps[0].min.x
+                };
+                let right = p.apps.last().unwrap().max.x;
+                match align {
+                    TaskbarAlign::Start => assert!((left - b.min.x).abs() < 0.5),
+                    TaskbarAlign::End => assert!((right - (b.max.x - tray)).abs() < 0.5),
+                    TaskbarAlign::Center => unreachable!(),
+                }
+                assert!(right <= b.max.x - tray + 0.5);
+                assert!(p.apps.iter().all(|r| b.contains_rect(*r)));
+            }
+        }
+        // En vertical el mismo anclaje actúa sobre el eje Y, antes de la bandeja.
+        let c = TaskbarConfig {
+            align: TaskbarAlign::End,
+            ..cfg(Side::Right, 48)
+        };
+        let b = bar(Side::Right, 48.0);
+        let p = plan(&c, b, 4, 200.0);
+        assert!((p.apps.last().unwrap().max.y - (b.max.y - 200.0)).abs() < 0.5);
     }
 
     #[test]
@@ -936,7 +1030,7 @@ mod tests {
         for side in [Side::Bottom, Side::Top, Side::Left, Side::Right] {
             let c = cfg(side, 48);
             let b = bar(side, 48.0);
-            let p = plan(&c, b, 60);
+            let p = plan(&c, b, 60, 0.0);
             let more = p.more.unwrap();
             for hidden in [1, 5, 10, 40] {
                 let card = overflow_card(&c, b, more, hidden, screen);
@@ -951,7 +1045,7 @@ mod tests {
         // Con 40 ocultas se limita a 10 filas + la de «+N más».
         let c = cfg(Side::Bottom, 48);
         let b = bar(Side::Bottom, 48.0);
-        let more = plan(&c, b, 60).more.unwrap();
+        let more = plan(&c, b, 60, 0.0).more.unwrap();
         let card = overflow_card(&c, b, more, 40, screen);
         assert!((card.height() - (11.0 * row_height(&c) + 12.0)).abs() < 0.5);
     }

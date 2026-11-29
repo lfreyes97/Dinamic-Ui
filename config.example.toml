@@ -97,6 +97,8 @@ pinned = ["firefox", "code", "kitty"]
 # side = "bottom"
 # size = 48          # grosor de la barra (40–72); los iconos se escalan con él
 # autohide = false
+# align = "center"   # center (Win11) | start (junto a los botones) | end (antes de la bandeja)
+# tools = true       # Inicio, Buscar y Ver tareas, con su separador
 
 # Topbar estilo GNOME (actividades, reloj, estado y desplegables).
 # [topbar]

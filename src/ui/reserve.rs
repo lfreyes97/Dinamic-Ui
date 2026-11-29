@@ -73,6 +73,7 @@ mod tests {
                 side: Side::Bottom,
                 size: 48,
                 autohide: false,
+                ..TaskbarConfig::default()
             },
             ..Default::default()
         };

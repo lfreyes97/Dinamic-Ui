@@ -17,7 +17,9 @@ use smithay_client_toolkit::seat::keyboard::Keysym;
 use super::component::{close_overlays, Component, DrawCtx, UpdateCtx};
 use super::*;
 use crate::approach;
-use crate::config::{BarMaxState, Config, Side, StripSize, ThemeConfig, WindowSwitcherStyle};
+use crate::config::{
+    BarMaxState, Config, Side, StripSize, TaskbarAlign, ThemeConfig, WindowSwitcherStyle,
+};
 
 /// Estado del panel de configuración.
 #[derive(Default)]
@@ -420,6 +422,14 @@ fn side_label(side: Side) -> &'static str {
         Side::Bottom => "Abajo",
         Side::Left => "Izquierda",
         Side::Right => "Derecha",
+    }
+}
+
+fn align_label(align: TaskbarAlign) -> &'static str {
+    match align {
+        TaskbarAlign::Center => "Centro (Win11)",
+        TaskbarAlign::Start => "Inicio",
+        TaskbarAlign::End => "Final",
     }
 }
 
@@ -1049,6 +1059,32 @@ fn bars_page(ui: &mut egui::Ui, v: &View) {
                     t.side,
                     &[Side::Bottom, Side::Top, Side::Left, Side::Right],
                 )),
+                p,
+            );
+            setting_row(
+                ui,
+                s,
+                "Alineación",
+                "taskbar.align: centro (Win11), inicio o final del eje",
+                Control::Options(vec![
+                    (
+                        align_label(TaskbarAlign::Center),
+                        t.align == TaskbarAlign::Center,
+                    ),
+                    (
+                        align_label(TaskbarAlign::Start),
+                        t.align == TaskbarAlign::Start,
+                    ),
+                    (align_label(TaskbarAlign::End), t.align == TaskbarAlign::End),
+                ]),
+                p,
+            );
+            setting_row(
+                ui,
+                s,
+                "Botones de sistema",
+                "taskbar.tools: Inicio, Buscar y Ver tareas (con su separador)",
+                Control::Switch(t.tools),
                 p,
             );
             setting_row(

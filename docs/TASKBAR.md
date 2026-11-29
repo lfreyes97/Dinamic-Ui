@@ -1,7 +1,8 @@
 # Taskbar (estilo Windows)
 
-Barra de tareas acoplable a los cuatro lados (feature `taskbar`, que implica `dock`, comando
-`taskbar`, `[taskbar] enabled/side/size/autohide`). Código: `src/ui/taskbar.rs`.
+Barra de tareas acoplable a los cuatro lados (feature `taskbar`, que implica `dock`, `activities`,
+`overview` y `command-menu` —las vistas de sus botones de sistema—, comando `taskbar`,
+`[taskbar] enabled/side/size/autohide/align/tools`). Código: `src/ui/taskbar.rs`.
 
 **Estado: revisada con el mismo método que el topbar** (vista previa de los cuatro lados, datos
 reales de `Shared`, geometría de una sola fuente). Lo que queda depende de probar en el R7 y se
@@ -27,8 +28,12 @@ lista en «Fuera de alcance».
   `update`. El tamaño de las celdas sale de `[taskbar] size` (48 px → celdas de 40, como en el
   mockup), así que los iconos escalan con el grosor (40–72).
 - **Colocación pura** (`taskbar::plan`): una sola función calcula dónde va cada botón, el separador
-  y cada app (centrados en el eje, sin pasar del 62 % del largo de la barra) y la usan a la vez el
-  dibujo y la zona de entrada. Tiene tests en los cuatro lados.
+  y cada app (sin pasar del 62 % del largo de la barra), con `align = center|start|end` y
+  `tools = true|false`. `tray_span` mide iconos, reloj y fecha para que `end` no solape la bandeja.
+  Tiene tests en los cuatro lados.
+- **Bloque configurable**: `center` reproduce el Win11 actual (bloque centrado, bandeja al final),
+  `start` lo pega al principio del eje (Win10) y `end` lo deja justo antes de la bandeja. Con
+  `tools = false` desaparecen Inicio/Buscar/Ver tareas y su separador, y las apps ganan ese hueco.
 - **Separador** fino entre los botones de sistema y las apps, como en el mockup.
 - **Apps que no caben**: la última celda pasa a ser un botón «⋯» («N apps más») que abre un
   desplegable con las ocultas (icono, nombre y cuántas ventanas tienen), anclado al botón y siempre
