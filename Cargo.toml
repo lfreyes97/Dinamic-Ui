@@ -41,8 +41,9 @@ topbar = ["bar"]
 # Iconos reales de app (tema freedesktop: PNG o SVG rasterizado). La activan sus consumidores.
 icons = ["dep:freedesktop-icons", "dep:png", "dep:resvg"]
 dock = ["icons"]
-# Otra vista sobre el modelo del dock (reservada: aún sin implementar).
-taskbar = ["dock"]
+# Taskbar estilo Windows: reutiliza el dock y arrastra las vistas que abren sus
+# botones de sistema (Inicio, Buscar, Ver tareas) para que nunca queden inertes.
+taskbar = ["dock", "activities", "overview", "command-menu"]
 # Overview de workspaces: rejilla de pantalla completa y franjas acoplables.
 overview = ["icons"]
 # Switchers de ventana (Alt+Tab) y workspace (Super+Tab), sobre el modelo de clientes.
