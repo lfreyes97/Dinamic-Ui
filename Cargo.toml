@@ -64,13 +64,18 @@ command-menu = ["icons"]
 notifications = ["dep:zbus"]
 # Pestaña Wallpaper del panel (vive en el panel, de ahí `bar`) y sus miniaturas.
 wallpaper = ["bar", "dep:image"]
-# Previsualizador interactivo (binario `previewer`, `just previewer`): ventana eframe
-# con los componentes compilados y datos de ejemplo. No afecta al build del shell.
+# Ventanas eframe de ejemplo, fuera del shell: `previewer` (demo de componentes)
+# y `files` (visor de directorios, `docs/FILES.md`). No afectan al build del shell.
 previewer = ["dep:eframe"]
-# Previsualizador: requiere la feature; con `cargo build` normal no se compila.
+# Binarios de ejemplo: requieren la feature; con `cargo build` normal no se compilan.
 [[bin]]
 name = "previewer"
 path = "src/bin/previewer.rs"
+required-features = ["previewer"]
+
+[[bin]]
+name = "files"
+path = "src/bin/files.rs"
 required-features = ["previewer"]
 
 [dev-dependencies]

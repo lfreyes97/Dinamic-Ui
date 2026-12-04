@@ -66,13 +66,15 @@ check-fast:
 build-fast:
     cargo {{fast}} build
 
-# Tests con el perfil rápido
+# Tests con el perfil rápido (incluye el binario `files`, detrás de `previewer`)
 test-fast:
     cargo {{fast}} test
+    cargo {{fast}} test --features previewer --bin files
 
-# Clippy tratando los avisos como errores
+# Clippy tratando los avisos como errores (con y sin binarios de ejemplo)
 lint:
     cargo clippy --all-targets -- -D warnings
+    cargo clippy --all-targets --features previewer -- -D warnings
 
 # Comprobar formato / aplicarlo
 fmt-check:
@@ -81,9 +83,10 @@ fmt-check:
 fmt:
     cargo fmt
 
-# Tests
+# Tests (incluye el binario `files`, detrás de `previewer`)
 test:
     cargo test
+    cargo test --features previewer --bin files
 
 # Sin colores fijos fuera de `theme.rs`: todo sale de los tokens del esquema base16.
 # (`ui/sample.rs` está exento: pinta un escritorio falso para las vistas previas y el previewer.)
@@ -148,6 +151,11 @@ preview-one name:
 # datos de ejemplo y registro de acciones (no necesita Hyprland). docs/PREVIEWER.md.
 previewer *args:
     cargo {{fast}} run --bin previewer --features previewer -- {{args}}
+
+# Visor de directorios de ejemplo (maqueta): reutiliza tema, fuentes e iconos del
+# shell en una ventana eframe normal. docs/FILES.md.
+files *args:
+    cargo {{fast}} run --bin files --features previewer -- {{args}}
 
 # Limpiar artefactos
 clean:
