@@ -593,6 +593,8 @@ fn group_items(all: &[Item]) -> Vec<(i32, Vec<usize>)> {
 
 /// Tarjeta con apariencia de ventana: barra de título y cuerpo con wireframe.
 /// El frente muestra la geometría real; las capas posteriores solo su título.
+// Ocho parámetros planos de render: agruparlos en una struct no añade claridad.
+#[allow(clippy::too_many_arguments)]
 fn draw_window_tile(
     ui: &mut egui::Ui,
     state: &mut UiState,
@@ -712,9 +714,8 @@ fn draw_window_filmstrip(
     let mut hits = Vec::new();
     let mut picked = None;
     let mut double = false;
-    for i in start..end {
+    for (i, item) in all.iter().enumerate().take(end).skip(start) {
         let selected = i == idx;
-        let item = &all[i];
         let w = if selected { big_w } else { small_w };
         let h = if selected { big_h } else { small_h };
         let rect = egui::Rect::from_min_size(egui::pos2(x, bottom - h), egui::vec2(w, h));
