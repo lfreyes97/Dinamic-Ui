@@ -626,6 +626,8 @@ struct View<'a> {
     layout: Option<&'a str>,
     /// Layout real de cada workspace existente (ver `SystemInfo::workspace_layouts`).
     ws_layouts: &'a [(u32, String)],
+    /// Menor `workspaces.count` que deja con círculo a todos los workspaces en uso.
+    ws_min: u32,
 }
 
 /// Valor de un control de solo lectura en una fila.
@@ -682,6 +684,10 @@ pub(super) fn draw(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
         file: state.config_panel.file.as_ref(),
         layout: state.shared.system.layout.as_deref(),
         ws_layouts: &state.shared.system.workspace_layouts,
+        ws_min: crate::config::Workspaces::min_count(
+            &state.shared.snapshot.occupied,
+            &state.shared.snapshot.workspace,
+        ),
     };
     if let Some(tune) = content(ui, &rects, &view, page) {
         record_unsaved(&mut state.config_panel.unsaved, &tune);
@@ -964,7 +970,7 @@ fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<String> {
     match page {
         Page::Theme => return theme_page(ui, v),
         Page::Bars => return bars_page(ui, v),
-        Page::Overviews => overviews_page(ui, v),
+        Page::Overviews => return overviews_page(ui, v),
         Page::Dashboard => dashboard_page(ui, v),
         Page::Workspaces => return workspaces_page(ui, v),
         Page::Notifications => return notifications_page(ui, v),
@@ -1321,42 +1327,65 @@ fn bars_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     tune
 }
 
-fn overviews_page(ui: &mut egui::Ui, v: &View) {
+fn overviews_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p, o) = (v.s, v.p, v.cfg.overview);
+    let mut tune = None;
     card(ui, s, "Franjas", p, |ui| {
-        setting_row(
+        const H_SIDES: [(Side, &str); 2] = [(Side::Top, "top"), (Side::Bottom, "bottom")];
+        const V_SIDES: [(Side, &str); 2] = [(Side::Left, "left"), (Side::Right, "right")];
+        let sides = |list: &[(Side, &str)]| list.iter().map(|(s, _)| *s).collect::<Vec<_>>();
+        let edit = setting_row(
             ui,
             s,
             "Franja horizontal · lado",
             "overview.strip_h_side",
-            Control::Options(side_options(o.strip_h_side, &[Side::Top, Side::Bottom])),
+            Control::Options(side_options(o.strip_h_side, &sides(&H_SIDES))),
             p,
         );
-        setting_row(
+        if let Some(i) = edit.choice() {
+            tune = Some(format!("overview.strip_h_side={}", H_SIDES[i].1));
+        }
+        let edit = setting_row(
             ui,
             s,
             "Franja horizontal · alto",
-            "overview.strip_h_height: fracción de la pantalla o píxeles",
-            Control::Text(strip_label(o.strip_h_height, v.screen.height())),
+            "overview.strip_h_height: fracción (2 puntos por paso) o píxeles (10 por paso)",
+            Control::Stepper(strip_label(o.strip_h_height, v.screen.height())),
             p,
         );
-        setting_row(
+        if edit.step() != 0 {
+            let next = o.strip_h_height.stepped(edit.step(), v.screen.height());
+            if next != o.strip_h_height {
+                tune = Some(format!("overview.strip_h_height={}", next.to_tune()));
+            }
+        }
+        let edit = setting_row(
             ui,
             s,
             "Franja vertical · lado",
             "overview.strip_v_side",
-            Control::Options(side_options(o.strip_v_side, &[Side::Left, Side::Right])),
+            Control::Options(side_options(o.strip_v_side, &sides(&V_SIDES))),
             p,
         );
-        setting_row(
+        if let Some(i) = edit.choice() {
+            tune = Some(format!("overview.strip_v_side={}", V_SIDES[i].1));
+        }
+        let edit = setting_row(
             ui,
             s,
             "Franja vertical · ancho",
-            "overview.strip_v_width: fracción de la pantalla o píxeles",
-            Control::Text(strip_label(o.strip_v_width, v.screen.width())),
+            "overview.strip_v_width: fracción (2 puntos por paso) o píxeles (10 por paso)",
+            Control::Stepper(strip_label(o.strip_v_width, v.screen.width())),
             p,
         );
+        if edit.step() != 0 {
+            let next = o.strip_v_width.stepped(edit.step(), v.screen.width());
+            if next != o.strip_v_width {
+                tune = Some(format!("overview.strip_v_width={}", next.to_tune()));
+            }
+        }
     });
+    tune
 }
 
 fn dashboard_page(ui: &mut egui::Ui, v: &View) {
@@ -1437,14 +1466,27 @@ fn workspaces_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
         }
     });
     card(ui, s, "General", p, |ui| {
-        setting_row(
+        let blocked = ws.count <= v.ws_min && v.ws_min > 4;
+        let hint = if blocked {
+            format!(
+                "workspaces.count (4 a 20): el workspace {} está en uso, no se puede bajar más",
+                v.ws_min
+            )
+        } else {
+            "workspaces.count (4 a 20): lo usan la barra y los overviews".to_string()
+        };
+        let edit = setting_row(
             ui,
             s,
             "Número de workspaces",
-            "workspaces.count (4 a 20): lo usan la barra y los overviews",
-            Control::Text(ws.count.to_string()),
+            &hint,
+            Control::Stepper(ws.count.to_string()),
             p,
         );
+        // Bajar por debajo de un workspace en uso lo dejaría sin círculo en la barra.
+        if let Some(next) = stepped(ws.count, edit, 1, v.ws_min.max(4), 20) {
+            tune = Some(format!("workspaces.count={next}"));
+        }
     });
     card(ui, s, "Nombres", p, |ui| {
         for id in 1..=ws.count {
@@ -2142,6 +2184,17 @@ impl Component for ConfigPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_count_cannot_drop_below_a_workspace_in_use() {
+        // Ocupado hasta el 8: con `count = 8` el botón − no produce ningún cambio.
+        let min = crate::config::Workspaces::min_count(&[1, 8], "2");
+        assert_eq!(stepped(8, Edit::Step(-1), 1, min.max(4), 20), None);
+        assert_eq!(stepped(9, Edit::Step(-1), 1, min.max(4), 20), Some(8));
+        assert_eq!(stepped(8, Edit::Step(1), 1, min.max(4), 20), Some(9));
+        // Sin nada en uso, el suelo es el mínimo de la config.
+        assert_eq!(stepped(4, Edit::Step(-1), 1, 4, 20), None);
+    }
 
     #[test]
     fn record_unsaved_keeps_the_last_value_and_skips_non_persistable() {

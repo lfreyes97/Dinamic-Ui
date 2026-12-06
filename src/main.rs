@@ -583,6 +583,51 @@ impl DinamicUi {
                     self.set_config(cfg);
                     self.refresh_palette();
                 }
+                "overview.strip_h_side" | "overview.strip_v_side" => {
+                    let horizontal = key == "overview.strip_h_side";
+                    let side = match (horizontal, value) {
+                        (true, "top") => config::Side::Top,
+                        (true, "bottom") => config::Side::Bottom,
+                        (false, "left") => config::Side::Left,
+                        (false, "right") => config::Side::Right,
+                        _ => return Err(format!("lado inválido para {key}: {value}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    if horizontal {
+                        cfg.overview.strip_h_side = side;
+                    } else {
+                        cfg.overview.strip_v_side = side;
+                    }
+                    self.set_config(cfg);
+                }
+                "overview.strip_h_height" | "overview.strip_v_width" => {
+                    let size = value
+                        .parse::<config::StripSize>()
+                        .map_err(|_| format!("tamaño inválido: {value} (154 o 0.2)"))?;
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    if key == "overview.strip_h_height" {
+                        cfg.overview.strip_h_height = size;
+                    } else {
+                        cfg.overview.strip_v_width = size;
+                    }
+                    self.set_config(cfg);
+                }
+                "workspaces.count" => {
+                    let count = value
+                        .parse::<u32>()
+                        .map_err(|_| format!("número inválido: {value}"))?
+                        .clamp(4, 20);
+                    let snap = &self.ui_state.shared.snapshot;
+                    let min = config::Workspaces::min_count(&snap.occupied, &snap.workspace);
+                    if count < min {
+                        return Err(format!(
+                            "el workspace {min} está en uso: no se puede bajar de {min}"
+                        ));
+                    }
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.workspaces.count = count;
+                    self.set_config(cfg);
+                }
                 "config.save" => {
                     #[cfg(feature = "config-panel")]
                     self.save_config();

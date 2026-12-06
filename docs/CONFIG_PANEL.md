@@ -8,7 +8,7 @@ diseño, no medidas).
 **Estado: panel de solo lectura con controles en vivo.** Muestra los valores reales de la
 configuración cargada y permite cambiar en vivo: el estilo de `Alt+Tab` (Switcher), `notifications.ttl_secs` (selector −/+,
 1 a 60 s), el **layout manager global** de Hyprland (página Workspaces; se aplica con `hyprctl eval` y no se guarda en `hyprland.lua`), la página **Tema y colores** (esquema incluido, corrección de contraste y slot de acento;
-la paleta se reconstruye al instante) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
+la paleta se reconstruye al instante) y **toda la página Barras**, la página **Overviews** (lado y tamaño de las franjas) y `workspaces.count` (con protección: no baja de un workspace en uso) (techo de expansión, tamaños, topbar y taskbar; interruptores,
 selectores segmentados y −/+ con los mismos límites que `config.rs`).
 Cada cambio se encola como `tune:<clave>=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
 con `apply_tune()`; no se escribe `config.toml`. Para conservarlos hay un botón **Guardar** (ver «Persistencia»).
@@ -85,7 +85,7 @@ El pie del panel tiene el botón **Guardar (N)**: escribe en `config.toml` los c
 desde el panel (`N` = cambios pendientes; solo cuentan las claves guardables). También se puede
 pedir con `--tune=config.save=1`. El previewer nunca escribe el archivo.
 
-- **Qué se guarda** (`persist::KEYS`): `taskbar.*`, `topbar.*`, `bar.max_state`, `sizes.*`,
+- **Qué se guarda** (`persist::KEYS`): `taskbar.*`, `topbar.*`, `bar.max_state`, `sizes.*`, `overview.strip_*`, `workspaces.count`,
   `notifications.ttl_secs`, `theme.scheme|contrast_correction|accent` y `switcher.style`. No se
   guarda `workspaces.layout` (es una acción de Hyprland, no configuración).
 - **Comentarios y orden**: se editan con `toml_edit`; el valor cambia en su sitio y conserva el

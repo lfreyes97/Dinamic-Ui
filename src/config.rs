@@ -315,7 +315,48 @@ impl StripSize {
         };
         px.round().clamp(40.0, (total * 0.5).max(40.0)) as i32
     }
+
+    /// Un paso del selector −/+ (`delta` = ±1) conservando el tipo: las fracciones avanzan de 2 en
+    /// 2 puntos (5 %–50 %) y los píxeles de 10 en 10 (de 40 a la mitad de `total`).
+    pub fn stepped(self, delta: i32, total: f32) -> Self {
+        match self {
+            Self::Pixels(p) => {
+                let max = (total * 0.5).max(40.0) as i32;
+                Self::Pixels((p as i32 + delta * 10).clamp(40, max) as u32)
+            }
+            Self::Fraction(f) => {
+                let points = ((f * 100.0).round() + delta as f32 * 2.0).clamp(5.0, 50.0);
+                Self::Fraction(points / 100.0)
+            }
+        }
+    }
+
+    /// Valor para `--tune` y `config.toml`: `154` (píxeles) o `0.20` (fracción, siempre con punto).
+    pub fn to_tune(self) -> String {
+        match self {
+            Self::Pixels(p) => p.to_string(),
+            Self::Fraction(f) => format!("{f:.2}"),
+        }
+    }
 }
+
+impl FromStr for StripSize {
+    type Err = ();
+
+    /// `154` → píxeles; `0.2` → fracción (entre 0,05 y 0,5), igual que en `config.toml`.
+    fn from_str(s: &str) -> Result<Self, ()> {
+        let s = s.trim();
+        if s.contains('.') {
+            let f: f32 = s.parse().map_err(|_| ())?;
+            (f.is_finite() && (0.05..=0.5).contains(&f))
+                .then_some(Self::Fraction(f))
+                .ok_or(())
+        } else {
+            s.parse::<u32>().map(Self::Pixels).map_err(|_| ())
+        }
+    }
+}
+
 
 /// Iconos de aplicación (feature `icons`).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -410,6 +451,18 @@ pub struct Workspaces {
 }
 
 impl Workspaces {
+    /// Menor `count` que no deja sin círculo a un workspace en uso: el mayor entre 4 (mínimo de
+    /// la config), los que tienen ventanas y el actual. Nunca pasa de 20.
+    pub fn min_count(occupied: &[u32], current: &str) -> u32 {
+        let used = occupied
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(0)
+            .max(current.trim().parse().unwrap_or(0));
+        used.clamp(4, 20)
+    }
+
     /// Nombre configurado del workspace `id`, si lo hay.
     pub fn name_of(&self, id: u32) -> Option<&str> {
         let name = self.names.get(id.checked_sub(1)? as usize)?.trim();
@@ -581,6 +634,54 @@ pub fn path() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_size_parses_like_the_toml_does() {
+        assert_eq!("154".parse(), Ok(StripSize::Pixels(154)));
+        assert_eq!("0.20".parse(), Ok(StripSize::Fraction(0.2)));
+        assert_eq!(" 0.5 ".parse(), Ok(StripSize::Fraction(0.5)));
+        for bad in ["", "abc", "0.01", "0.9", "-3", "1.5", "nan"] {
+            assert!(bad.parse::<StripSize>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn strip_size_steps_keep_the_kind_and_the_limits() {
+        let f = StripSize::Fraction(1.0 / 6.0);
+        assert_eq!(f.stepped(1, 1366.0), StripSize::Fraction(0.19));
+        assert_eq!(f.stepped(-1, 1366.0), StripSize::Fraction(0.15));
+        assert_eq!(
+            StripSize::Fraction(0.5).stepped(1, 768.0),
+            StripSize::Fraction(0.5)
+        );
+        assert_eq!(
+            StripSize::Fraction(0.05).stepped(-1, 768.0),
+            StripSize::Fraction(0.05)
+        );
+        let p = StripSize::Pixels(154);
+        assert_eq!(p.stepped(1, 768.0), StripSize::Pixels(164));
+        assert_eq!(
+            StripSize::Pixels(40).stepped(-1, 768.0),
+            StripSize::Pixels(40)
+        );
+        assert_eq!(
+            StripSize::Pixels(380).stepped(1, 768.0),
+            StripSize::Pixels(384)
+        );
+        // El valor que se muestra y se guarda vuelve a parsear igual.
+        for v in [StripSize::Pixels(164), StripSize::Fraction(0.19)] {
+            assert_eq!(v.to_tune().parse(), Ok(v));
+        }
+    }
+
+    #[test]
+    fn workspace_min_count_protects_the_ones_in_use() {
+        assert_eq!(Workspaces::min_count(&[], ""), 4);
+        assert_eq!(Workspaces::min_count(&[1, 2], "1"), 4);
+        assert_eq!(Workspaces::min_count(&[1, 8], "2"), 8);
+        assert_eq!(Workspaces::min_count(&[1], "12"), 12);
+        assert_eq!(Workspaces::min_count(&[30], "x"), 20);
+    }
 
     #[test]
     fn topbar_and_horizontal_taskbar_are_exclusive() {

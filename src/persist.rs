@@ -19,6 +19,8 @@ enum Kind {
     Int,
     Bool,
     Str,
+    /// Tamaño de franja: `154` (entero, píxeles) o `0.20` (decimal, fracción de pantalla).
+    Size,
 }
 
 /// Claves de `--tune` que se pueden guardar: `tabla.campo` del TOML y tipo del valor.
@@ -41,6 +43,11 @@ const KEYS: &[(&str, Kind)] = &[
     ("theme.contrast_correction", Kind::Bool),
     ("theme.accent", Kind::Str),
     ("switcher.style", Kind::Str),
+    ("overview.strip_h_side", Kind::Str),
+    ("overview.strip_v_side", Kind::Str),
+    ("overview.strip_h_height", Kind::Size),
+    ("overview.strip_v_width", Kind::Size),
+    ("workspaces.count", Kind::Int),
 ];
 
 /// Contenido de un `config.toml` nuevo: solo lo que se guarde, nada más.
@@ -99,6 +106,15 @@ fn to_value(key: &str, kind: Kind, raw: &str) -> Result<Value, String> {
             .map(Value::from)
             .ok_or_else(|| format!("{key}: «{raw}» no es on/off")),
         Kind::Str => Ok(Value::from(raw)),
+        // El punto decide el tipo, como en el TOML (`StripSize` es `untagged`).
+        Kind::Size if raw.contains('.') => raw
+            .parse::<f64>()
+            .map(Value::from)
+            .map_err(|_| format!("{key}: «{raw}» no es una fracción")),
+        Kind::Size => raw
+            .parse::<i64>()
+            .map(Value::from)
+            .map_err(|_| format!("{key}: «{raw}» no son píxeles")),
     }
 }
 
@@ -324,7 +340,10 @@ mod tests {
             ("theme.accent", _) => "base0B",
             ("theme.scheme", _) => "black-metal",
             ("switcher.style", _) => "cards",
+            ("overview.strip_h_side", _) => "top",
+            ("overview.strip_v_side", _) => "right",
             (_, Kind::Int) => "40",
+            (_, Kind::Size) => "0.20",
             (_, Kind::Bool) => "on",
             _ => "x",
         };
@@ -334,6 +353,15 @@ mod tests {
             let (table, field) = key.split_once('.').unwrap();
             assert!(cfg[table].as_table().unwrap().contains_key(field), "{key}");
         }
+    }
+
+    #[test]
+    fn strip_sizes_keep_their_type_in_the_toml() {
+        let out = apply_edits("", &edit("overview.strip_h_height", "0.25")).unwrap();
+        assert!(out.contains("strip_h_height = 0.25"), "{out}");
+        let out = apply_edits("", &edit("overview.strip_v_width", "164")).unwrap();
+        assert!(out.contains("strip_v_width = 164"), "{out}");
+        assert!(apply_edits("", &edit("overview.strip_v_width", "ancho")).is_err());
     }
 
     #[test]
