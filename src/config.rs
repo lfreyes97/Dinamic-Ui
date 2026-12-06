@@ -357,7 +357,6 @@ impl FromStr for StripSize {
     }
 }
 
-
 /// Iconos de aplicación (feature `icons`).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
