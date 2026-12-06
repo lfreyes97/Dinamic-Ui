@@ -483,6 +483,29 @@ impl Default for Workspaces {
     }
 }
 
+/// Quién se queda si la topbar y una taskbar horizontal (arriba o abajo) quedan activas a la vez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarWinner {
+    Topbar,
+    Taskbar,
+}
+
+impl Config {
+    /// La topbar y una taskbar horizontal son excluyentes: las dos reclaman una franja de borde
+    /// completa (y arriba se solaparían). Una taskbar vertical sí convive con la topbar.
+    /// Apaga la perdedora y devuelve `true` si hubo conflicto.
+    pub fn resolve_bar_conflict(&mut self, winner: BarWinner) -> bool {
+        if !(self.topbar.enabled && self.taskbar.enabled && self.taskbar.side.is_horizontal()) {
+            return false;
+        }
+        match winner {
+            BarWinner::Topbar => self.taskbar.enabled = false,
+            BarWinner::Taskbar => self.topbar.enabled = false,
+        }
+        true
+    }
+}
+
 static CONFIG: RwLock<Option<Arc<Config>>> = RwLock::new(None);
 
 pub fn init() {
@@ -538,6 +561,11 @@ pub fn reload() -> Result<(), String> {
     config.workspaces.count = config.workspaces.count.clamp(4, 20);
     config.taskbar.size = config.taskbar.size.clamp(40, 72);
     config.topbar.height = config.topbar.height.clamp(24, 48);
+    if config.resolve_bar_conflict(BarWinner::Topbar) {
+        eprintln!(
+            "[dinamic-ui] config: topbar y taskbar horizontal son excluyentes; gana la topbar"
+        );
+    }
 
     *CONFIG.write().expect("config lock envenenado") = Some(Arc::new(config));
     Ok(())
@@ -553,6 +581,43 @@ pub fn path() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn topbar_and_horizontal_taskbar_are_exclusive() {
+        let both = |side| {
+            let mut c = Config::default();
+            c.topbar.enabled = true;
+            c.taskbar.enabled = true;
+            c.taskbar.side = side;
+            c
+        };
+        for side in [Side::Top, Side::Bottom] {
+            let mut c = both(side);
+            assert!(c.resolve_bar_conflict(BarWinner::Topbar));
+            assert!(
+                c.topbar.enabled && !c.taskbar.enabled,
+                "{side:?}: gana la topbar"
+            );
+            let mut c = both(side);
+            assert!(c.resolve_bar_conflict(BarWinner::Taskbar));
+            assert!(
+                !c.topbar.enabled && c.taskbar.enabled,
+                "{side:?}: gana la taskbar"
+            );
+        }
+        for side in [Side::Left, Side::Right] {
+            let mut c = both(side);
+            assert!(!c.resolve_bar_conflict(BarWinner::Topbar));
+            assert!(c.topbar.enabled && c.taskbar.enabled, "{side:?}: conviven");
+        }
+        let mut c = both(Side::Top);
+        c.taskbar.enabled = false;
+        assert!(
+            !c.resolve_bar_conflict(BarWinner::Taskbar),
+            "sin conflicto no toca nada"
+        );
+        assert!(c.topbar.enabled);
+    }
 
     #[test]
     fn strip_size_resolves_fractions_and_pixels() {

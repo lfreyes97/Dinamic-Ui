@@ -424,6 +424,7 @@ impl DinamicUi {
                     };
                     let mut cfg = (*self.ui_state.shared.config).clone();
                     cfg.taskbar.side = side;
+                    cfg.resolve_bar_conflict(config::BarWinner::Taskbar);
                     self.set_config(cfg);
                 }
                 "taskbar.size" => {
@@ -464,6 +465,13 @@ impl DinamicUi {
                         "taskbar.tools" => cfg.taskbar.tools = on,
                         _ => cfg.topbar.enabled = on,
                     }
+                    // Quien se acaba de encender gana: apaga a la otra si chocan.
+                    let winner = if key == "topbar.enabled" {
+                        config::BarWinner::Topbar
+                    } else {
+                        config::BarWinner::Taskbar
+                    };
+                    cfg.resolve_bar_conflict(winner);
                     self.set_config(cfg);
                 }
                 "taskbar.align" => {

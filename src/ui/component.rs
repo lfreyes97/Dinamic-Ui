@@ -650,13 +650,19 @@ impl Component for Topbar {
     }
 
     fn on_command(&mut self, command: &str, state: &mut UiState) -> bool {
-        if command == "topbar" {
+        if command == "topbar-off" {
+            state.topbar.enabled = false;
+            state.topbar.quick_open = false;
+            state.topbar.calendar_open = false;
+            true
+        } else if command == "topbar" {
             let enabled = !state.topbar.enabled;
             state.topbar.enabled = enabled;
             state.topbar.quick_open = false;
             state.topbar.calendar_open = false;
+            // Excluyente con una taskbar horizontal; una vertical convive con la topbar.
             // Si la taskbar no está compilada, ningún componente atiende el comando.
-            if enabled {
+            if enabled && state.shared.config.taskbar.side.is_horizontal() {
                 dispatch_command("taskbar-off", state);
             }
             true
@@ -777,6 +783,10 @@ impl Component for Taskbar {
             "taskbar" => {
                 let on = !state.taskbar.enabled;
                 taskbar::set_enabled(state, on);
+                // Excluyente con la topbar si la taskbar es horizontal.
+                if on && state.shared.config.taskbar.side.is_horizontal() {
+                    dispatch_command("topbar-off", state);
+                }
                 // Cierra la barra y el panel: al volver a apagar la taskbar no reaparecen abiertos.
                 dispatch_command("collapse", state);
                 true
