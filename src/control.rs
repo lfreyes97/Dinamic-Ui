@@ -11,7 +11,10 @@ use std::{
 
 /// Claves aceptadas por `--tune=<clave>=<valor>`.
 pub const TUNE_KEYS: &str = "taskbar.side=top|right|bottom|left · taskbar.size=<px> · \
-    taskbar.autohide=on|off · topbar.height=<px> · dock.activate=<px> · dock.hold=<px> · \
+    taskbar.autohide=on|off · topbar.height=<px> · topbar.enabled=on|off · \
+    taskbar.enabled=on|off · taskbar.tools=on|off · taskbar.align=center|start|end · \
+    bar.max_state=notch|compact|bar|panel · \
+    sizes.bar_h|panel_h|island_w|bar_w=<px> · notifications.ttl_secs=<1-60> · dock.activate=<px> · dock.hold=<px> · \
     needs.hold=<segundos> · \
     switcher.style=cards|filmstrip|grid|list|stack|windows|cascade";
 

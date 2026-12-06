@@ -611,6 +611,10 @@ enum Control {
     /// Valor que falta (p. ej. un workspace sin nombre): en tono secundario.
     Muted(String),
     Switch(bool),
+    /// Interruptor que responde al clic (devuelve `1` desde `setting_row`).
+    Toggle(bool),
+    /// Valor con botones −/+ (devuelven `-1` / `+1` desde `setting_row`).
+    Stepper(String),
     Options(Vec<(&'static str, bool)>),
 }
 
@@ -653,11 +657,8 @@ pub(super) fn draw(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
         cfg: state.shared.config.as_ref(),
         file: state.config_panel.file.as_ref(),
     };
-    if let Some(style) = content(ui, &rects, &view, page) {
-        state
-            .shared
-            .pending_tune
-            .push(format!("switcher.style={style}"));
+    if let Some(tune) = content(ui, &rects, &view, page) {
+        state.shared.pending_tune.push(tune);
     }
     footer(ui, &rects, s, p);
     if let Some(next) = picked {
@@ -837,7 +838,7 @@ fn footer(ui: &egui::Ui, r: &Rects, s: f32, p: Palette) {
 }
 
 /// Devuelve el estilo elegido en una página interactiva, si la hubo.
-fn content(ui: &mut egui::Ui, r: &Rects, v: &View, page: Page) -> Option<&'static str> {
+fn content(ui: &mut egui::Ui, r: &Rects, v: &View, page: Page) -> Option<String> {
     header(ui, r.head, v, page);
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -857,14 +858,14 @@ fn content(ui: &mut egui::Ui, r: &Rects, v: &View, page: Page) -> Option<&'stati
     }
 }
 
-fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<&'static str> {
+fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<String> {
     match page {
         Page::Theme => theme_page(ui, v),
-        Page::Bars => bars_page(ui, v),
+        Page::Bars => return bars_page(ui, v),
         Page::Overviews => overviews_page(ui, v),
         Page::Dashboard => dashboard_page(ui, v),
         Page::Workspaces => workspaces_page(ui, v),
-        Page::Notifications => notifications_page(ui, v),
+        Page::Notifications => return notifications_page(ui, v),
         Page::Dock => dock_page(ui, v),
         Page::Switcher => return switcher_page(ui, v),
         Page::Keys => keys_page(ui, v),
@@ -967,144 +968,194 @@ fn palette_grid(ui: &mut egui::Ui, s: f32, p: Palette) {
     }
 }
 
-fn bars_page(ui: &mut egui::Ui, v: &View) {
+fn bars_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p, cfg) = (v.s, v.p, v.cfg);
+    let mut tune = None;
     if compiled("bar") {
         card(ui, s, "Isla y barra", p, |ui| {
+            const CEILINGS: [(&str, &str, BarMaxState); 4] = [
+                ("Notch", "notch", BarMaxState::Notch),
+                ("Compacto", "compact", BarMaxState::Compact),
+                ("Barra", "bar", BarMaxState::Bar),
+                ("Panel", "panel", BarMaxState::Panel),
+            ];
             let max = cfg.bar.max_state;
-            setting_row(
+            let edit = setting_row(
                 ui,
                 s,
                 "Techo de expansión",
                 "bar.max_state: hasta dónde se expande la barra",
-                Control::Options(vec![
-                    ("Notch", max == BarMaxState::Notch),
-                    ("Compacto", max == BarMaxState::Compact),
-                    ("Barra", max == BarMaxState::Bar),
-                    ("Panel", max == BarMaxState::Panel),
-                ]),
+                Control::Options(CEILINGS.iter().map(|(l, _, m)| (*l, *m == max)).collect()),
                 p,
             );
-            setting_row(
-                ui,
-                s,
-                "Alto de la barra",
-                "sizes.bar_h (24 a 48)",
-                Control::Text(px(cfg.sizes.bar_h)),
-                p,
-            );
-            setting_row(
-                ui,
-                s,
-                "Alto del panel",
-                "sizes.panel_h (80 a 480)",
-                Control::Text(px(cfg.sizes.panel_h)),
-                p,
-            );
-            setting_row(
-                ui,
-                s,
-                "Ancho de la isla",
-                "sizes.island_w",
-                Control::Text(px(cfg.sizes.island_w)),
-                p,
-            );
-            setting_row(
-                ui,
-                s,
-                "Ancho de la barra",
-                "sizes.bar_w (se amplía sola si los workspaces no caben)",
-                Control::Text(px(cfg.sizes.bar_w)),
-                p,
-            );
+            if let Some(i) = edit.choice() {
+                tune = Some(format!("bar.max_state={}", CEILINGS[i].1));
+            }
+            let sizes = cfg.sizes;
+            for (label, hint, key, value, step, lo, hi) in [
+                (
+                    "Alto de la barra",
+                    "sizes.bar_h (24 a 48)",
+                    "sizes.bar_h",
+                    sizes.bar_h,
+                    2,
+                    24,
+                    48,
+                ),
+                (
+                    "Alto del panel",
+                    "sizes.panel_h (80 a 480)",
+                    "sizes.panel_h",
+                    sizes.panel_h,
+                    20,
+                    80,
+                    480,
+                ),
+                (
+                    "Ancho de la isla",
+                    "sizes.island_w (120 a 600)",
+                    "sizes.island_w",
+                    sizes.island_w,
+                    10,
+                    120,
+                    600,
+                ),
+                (
+                    "Ancho de la barra",
+                    "sizes.bar_w (se amplía sola si los workspaces no caben)",
+                    "sizes.bar_w",
+                    sizes.bar_w,
+                    20,
+                    320,
+                    1600,
+                ),
+            ] {
+                let edit = setting_row(ui, s, label, hint, Control::Stepper(px(value)), p);
+                if let Some(next) = stepped(value, edit, step, lo, hi) {
+                    tune = Some(format!("{key}={next}"));
+                }
+            }
         });
     }
     if compiled("topbar") {
         card(ui, s, "Topbar (estilo GNOME)", p, |ui| {
-            setting_row(
+            let edit = setting_row(
                 ui,
                 s,
                 "Activa",
                 "topbar.enabled: barra superior",
-                Control::Switch(cfg.topbar.enabled),
+                Control::Toggle(cfg.topbar.enabled),
                 p,
             );
-            setting_row(
+            if edit.step() != 0 {
+                let next = if cfg.topbar.enabled { "off" } else { "on" };
+                tune = Some(format!("topbar.enabled={next}"));
+            }
+            let edit = setting_row(
                 ui,
                 s,
                 "Altura",
                 "topbar.height (24 a 48)",
-                Control::Text(px(cfg.topbar.height)),
+                Control::Stepper(px(cfg.topbar.height)),
                 p,
             );
+            if let Some(next) = stepped(cfg.topbar.height, edit, 2, 24, 48) {
+                tune = Some(format!("topbar.height={next}"));
+            }
         });
     }
     if compiled("taskbar") {
         card(ui, s, "Taskbar (estilo Windows)", p, |ui| {
+            const SIDES: [(Side, &str); 4] = [
+                (Side::Bottom, "bottom"),
+                (Side::Top, "top"),
+                (Side::Left, "left"),
+                (Side::Right, "right"),
+            ];
+            const ALIGNS: [(TaskbarAlign, &str); 3] = [
+                (TaskbarAlign::Center, "center"),
+                (TaskbarAlign::Start, "start"),
+                (TaskbarAlign::End, "end"),
+            ];
             let t = cfg.taskbar;
-            setting_row(
+            let edit = setting_row(
                 ui,
                 s,
                 "Activa",
                 "taskbar.enabled: muestra la barra en lugar de la isla",
-                Control::Switch(t.enabled),
+                Control::Toggle(t.enabled),
                 p,
             );
-            setting_row(
+            if edit.step() != 0 {
+                let next = if t.enabled { "off" } else { "on" };
+                tune = Some(format!("taskbar.enabled={next}"));
+            }
+            let sides: Vec<Side> = SIDES.iter().map(|(s, _)| *s).collect();
+            let edit = setting_row(
                 ui,
                 s,
                 "Lado",
                 "taskbar.side: ancla de la barra",
-                Control::Options(side_options(
-                    t.side,
-                    &[Side::Bottom, Side::Top, Side::Left, Side::Right],
-                )),
+                Control::Options(side_options(t.side, &sides)),
                 p,
             );
-            setting_row(
+            if let Some(i) = edit.choice() {
+                tune = Some(format!("taskbar.side={}", SIDES[i].1));
+            }
+            let edit = setting_row(
                 ui,
                 s,
                 "Alineación",
                 "taskbar.align: centro (Win11), inicio o final del eje",
-                Control::Options(vec![
-                    (
-                        align_label(TaskbarAlign::Center),
-                        t.align == TaskbarAlign::Center,
-                    ),
-                    (
-                        align_label(TaskbarAlign::Start),
-                        t.align == TaskbarAlign::Start,
-                    ),
-                    (align_label(TaskbarAlign::End), t.align == TaskbarAlign::End),
-                ]),
+                Control::Options(
+                    ALIGNS
+                        .iter()
+                        .map(|(a, _)| (align_label(*a), *a == t.align))
+                        .collect(),
+                ),
                 p,
             );
-            setting_row(
+            if let Some(i) = edit.choice() {
+                tune = Some(format!("taskbar.align={}", ALIGNS[i].1));
+            }
+            let edit = setting_row(
                 ui,
                 s,
                 "Botones de sistema",
                 "taskbar.tools: Inicio, Buscar y Ver tareas (con su separador)",
-                Control::Switch(t.tools),
+                Control::Toggle(t.tools),
                 p,
             );
-            setting_row(
+            if edit.step() != 0 {
+                let next = if t.tools { "off" } else { "on" };
+                tune = Some(format!("taskbar.tools={next}"));
+            }
+            let edit = setting_row(
                 ui,
                 s,
                 "Grosor",
                 "taskbar.size (40 a 72)",
-                Control::Text(px(t.size)),
+                Control::Stepper(px(t.size)),
                 p,
             );
-            setting_row(
+            if let Some(next) = stepped(t.size, edit, 4, 40, 72) {
+                tune = Some(format!("taskbar.size={next}"));
+            }
+            let edit = setting_row(
                 ui,
                 s,
                 "Autohide",
                 "taskbar.autohide: aparece al acercar el cursor al borde",
-                Control::Switch(t.autohide),
+                Control::Toggle(t.autohide),
                 p,
             );
+            if edit.step() != 0 {
+                let next = if t.autohide { "off" } else { "on" };
+                tune = Some(format!("taskbar.autohide={next}"));
+            }
         });
     }
+    tune
 }
 
 fn overviews_page(ui: &mut egui::Ui, v: &View) {
@@ -1189,18 +1240,24 @@ fn workspaces_page(ui: &mut egui::Ui, v: &View) {
     });
 }
 
-fn notifications_page(ui: &mut egui::Ui, v: &View) {
+fn notifications_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p) = (v.s, v.p);
+    let mut tune = None;
     card(ui, s, "Tarjeta", p, |ui| {
-        setting_row(
+        let ttl = v.cfg.notifications.ttl_secs;
+        let edit = setting_row(
             ui,
             s,
             "Tiempo en la isla",
-            "notifications.ttl_secs: segundos que la tarjeta queda visible",
-            Control::Text(format!("{} s", v.cfg.notifications.ttl_secs)),
+            "notifications.ttl_secs: segundos que la tarjeta queda visible (1 a 60)",
+            Control::Stepper(format!("{ttl} s")),
             p,
         );
+        if let Some(next) = stepped(ttl as u32, edit, 1, 1, 60) {
+            tune = Some(format!("notifications.ttl_secs={next}"));
+        }
     });
+    tune
 }
 
 fn dock_page(ui: &mut egui::Ui, v: &View) {
@@ -1256,7 +1313,7 @@ const STYLE_CHIPS: [(&str, WindowSwitcherStyle); 7] = [
 ];
 
 /// Página interactiva del switcher: los chips encolan un `--tune` en `Shared`.
-fn switcher_page(ui: &mut egui::Ui, v: &View) -> Option<&'static str> {
+fn switcher_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p) = (v.s, v.p);
     let current = v.cfg.switcher.style;
     let mut picked = None;
@@ -1285,7 +1342,7 @@ fn switcher_page(ui: &mut egui::Ui, v: &View) -> Option<&'static str> {
             p,
         );
     });
-    picked
+    picked.map(|style| format!("switcher.style={style}"))
 }
 
 /// Fila de chips; devuelve el valor del que se hizo clic.
@@ -1462,7 +1519,56 @@ fn card(ui: &mut egui::Ui, s: f32, title: &str, p: Palette, content: impl FnOnce
 }
 
 /// Fila «etiqueta · valor»: el nombre de la clave va como pista debajo de la etiqueta.
-fn setting_row(ui: &mut egui::Ui, s: f32, label: &str, hint: &str, control: Control, p: Palette) {
+/// Resultado de interactuar con una fila de ajuste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edit {
+    None,
+    /// `Toggle` pulsado (`1`) o `−`/`+` de un `Stepper` (`-1`/`1`).
+    Step(i32),
+    /// Índice de la opción pulsada en un `Options`.
+    Choice(usize),
+}
+
+impl Edit {
+    fn step(self) -> i32 {
+        match self {
+            Self::Step(n) => n,
+            _ => 0,
+        }
+    }
+
+    fn choice(self) -> Option<usize> {
+        match self {
+            Self::Choice(i) => Some(i),
+            _ => None,
+        }
+    }
+}
+
+/// Siguiente valor de un ajuste numérico tras pulsar −/+, acotado a `lo..=hi`.
+/// `None` si no hubo pulsación o el valor no cambia.
+fn stepped(current: u32, edit: Edit, step: u32, lo: u32, hi: u32) -> Option<u32> {
+    let n = edit.step();
+    if n == 0 {
+        return None;
+    }
+    let next = (current as i64 + n as i64 * step as i64).clamp(lo as i64, hi as i64) as u32;
+    (next != current).then_some(next)
+}
+
+/// Dibuja una fila de ajuste y devuelve con qué se interactuó.
+fn setting_row(
+    ui: &mut egui::Ui,
+    s: f32,
+    label: &str,
+    hint: &str,
+    control: Control,
+    p: Palette,
+) -> Edit {
+    let mut edit = Edit::None;
+    // El `scope_id` lo comparten los `Ui` hermanos (las tarjetas): el id de cada control lleva la
+    // clave del ajuste (`hint`) y la etiqueta, o dos filas «Activa» se pisarían el clic.
+    let row_id = ui.scope_id().with(("config-row", label, hint));
     let height = if hint.is_empty() { ROW_H } else { ROW_HINT_H } * s;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let cy = rect.center().y;
@@ -1523,12 +1629,79 @@ fn setting_row(ui: &mut egui::Ui, s: f32, label: &str, hint: &str, control: Cont
             );
             switch_at(ui, track, on, p);
         }
-        Control::Options(options) => options_at(ui, right, cy, s, &options, p),
+        Control::Toggle(on) => {
+            let track = Rect::from_min_size(
+                pos2(right - 34.0 * s, cy - 9.5 * s),
+                vec2(34.0 * s, 19.0 * s),
+            );
+            let resp = ui.interact(track.expand(4.0 * s), row_id.with("toggle"), Sense::click());
+            switch_at(ui, track, on, p);
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() {
+                edit = Edit::Step(1);
+            }
+        }
+        Control::Stepper(value) => {
+            let side = 24.0 * s;
+            let plus = Rect::from_min_size(pos2(right - side, cy - side / 2.0), vec2(side, side));
+            let value_w = measure(ui, &value, TEXT_BODY * s).max(40.0 * s);
+            let value_right = plus.min.x - 8.0 * s;
+            text_at(
+                ui,
+                pos2(value_right, cy),
+                Align2::RIGHT_CENTER,
+                &value,
+                TEXT_BODY * s,
+                p.text_hi,
+            );
+            let minus = Rect::from_min_size(
+                pos2(value_right - value_w - 8.0 * s - side, cy - side / 2.0),
+                vec2(side, side),
+            );
+            for (rect, icon, step, id) in
+                [(minus, ic::MINUS, -1, "minus"), (plus, ic::PLUS, 1, "plus")]
+            {
+                let resp = ui.interact(rect, row_id.with(id), Sense::click());
+                let fill = if resp.is_pointer_button_down_on() {
+                    p.pressed
+                } else if resp.hovered() {
+                    p.hover
+                } else {
+                    p.badge
+                };
+                ui.painter().rect(
+                    rect,
+                    CornerRadius::same(Radius::of(Radius::SM)),
+                    fill,
+                    Stroke::new(1.0, p.border),
+                    StrokeKind::Middle,
+                );
+                text_at(
+                    ui,
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    icon,
+                    TEXT_BODY * s,
+                    p.text,
+                );
+                if resp.clicked() {
+                    edit = Edit::Step(step);
+                }
+            }
+        }
+        Control::Options(options) => {
+            if let Some(i) = options_at(ui, row_id, right, cy, s, &options, p) {
+                edit = Edit::Choice(i);
+            }
+        }
     }
     ui.painter().line_segment(
         [rect.left_bottom(), rect.right_bottom()],
         Stroke::new(1.0, p.faint),
     );
+    edit
 }
 
 /// Interruptor de solo lectura: no responde al clic.
@@ -1557,8 +1730,17 @@ fn switch_at(ui: &egui::Ui, track: Rect, on: bool, p: Palette) {
         .circle_filled(pos2(knob_x, track.center().y), knob_r, knob);
 }
 
-/// Selector de solo lectura: resalta la opción vigente y no responde al clic.
-fn options_at(ui: &egui::Ui, right: f32, cy: f32, s: f32, options: &[(&str, bool)], p: Palette) {
+/// Selector segmentado: resalta la opción vigente y devuelve el índice de la que se pulsó.
+fn options_at(
+    ui: &egui::Ui,
+    row_id: egui::Id,
+    right: f32,
+    cy: f32,
+    s: f32,
+    options: &[(&str, bool)],
+    p: Palette,
+) -> Option<usize> {
+    let mut picked = None;
     let pad = 10.0 * s;
     let inner = 3.0 * s;
     let height = 26.0 * s;
@@ -1577,13 +1759,22 @@ fn options_at(ui: &egui::Ui, right: f32, cy: f32, s: f32, options: &[(&str, bool
         StrokeKind::Inside,
     );
     let mut x = container.min.x + inner;
-    for ((label, active), width) in options.iter().zip(widths) {
+    for (i, ((label, active), width)) in options.iter().zip(widths).enumerate() {
         let seg = Rect::from_min_size(
             pos2(x, container.min.y + inner),
             vec2(width, height - 2.0 * inner),
         );
+        let resp = ui.interact(seg, row_id.with(("opt", i)), Sense::click());
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if resp.clicked() {
+            picked = Some(i);
+        }
         let (fill, color) = if *active {
             (p.accent_soft, p.accent)
+        } else if resp.hovered() {
+            (p.hover, p.text)
         } else {
             (Color32::TRANSPARENT, p.muted)
         };
@@ -1599,6 +1790,7 @@ fn options_at(ui: &egui::Ui, right: f32, cy: f32, s: f32, options: &[(&str, bool
         );
         x += width;
     }
+    picked
 }
 
 /// Ancho en píxeles de un texto, para colocar los controles a la derecha.
@@ -1709,6 +1901,16 @@ impl Component for ConfigPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stepped_clamps_and_ignores_no_ops() {
+        assert_eq!(stepped(30, Edit::Step(1), 2, 24, 48), Some(32));
+        assert_eq!(stepped(30, Edit::Step(-1), 2, 24, 48), Some(28));
+        assert_eq!(stepped(48, Edit::Step(1), 2, 24, 48), None);
+        assert_eq!(stepped(25, Edit::Step(-1), 4, 24, 48), Some(24));
+        assert_eq!(stepped(30, Edit::None, 2, 24, 48), None);
+        assert_eq!(stepped(30, Edit::Choice(1), 2, 24, 48), None);
+    }
 
     fn none(_: &str) -> bool {
         false

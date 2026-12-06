@@ -452,6 +452,64 @@ impl DinamicUi {
                     cfg.topbar.height = height;
                     self.set_config(cfg);
                 }
+                "taskbar.enabled" | "taskbar.tools" | "topbar.enabled" => {
+                    let on = match value {
+                        "on" | "true" | "1" => true,
+                        "off" | "false" | "0" => false,
+                        other => return Err(format!("booleano inválido: {other}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    match key {
+                        "taskbar.enabled" => cfg.taskbar.enabled = on,
+                        "taskbar.tools" => cfg.taskbar.tools = on,
+                        _ => cfg.topbar.enabled = on,
+                    }
+                    self.set_config(cfg);
+                }
+                "taskbar.align" => {
+                    let align = match value {
+                        "center" => config::TaskbarAlign::Center,
+                        "start" => config::TaskbarAlign::Start,
+                        "end" => config::TaskbarAlign::End,
+                        other => return Err(format!("alineación desconocida: {other}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.taskbar.align = align;
+                    self.set_config(cfg);
+                }
+                "bar.max_state" => {
+                    let max = match value {
+                        "notch" => config::BarMaxState::Notch,
+                        "compact" => config::BarMaxState::Compact,
+                        "bar" => config::BarMaxState::Bar,
+                        "panel" => config::BarMaxState::Panel,
+                        other => return Err(format!("techo desconocido: {other}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.bar.max_state = max;
+                    self.set_config(cfg);
+                }
+                "sizes.bar_h" | "sizes.panel_h" | "sizes.island_w" | "sizes.bar_w" => {
+                    let px = value
+                        .parse::<u32>()
+                        .map_err(|_| format!("tamaño inválido: {value}"))?;
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    match key {
+                        "sizes.bar_h" => cfg.sizes.bar_h = px.clamp(24, 48),
+                        "sizes.panel_h" => cfg.sizes.panel_h = px.clamp(80, 480),
+                        "sizes.island_w" => cfg.sizes.island_w = px.clamp(120, 600),
+                        _ => cfg.sizes.bar_w = px.clamp(320, 1600),
+                    }
+                    self.set_config(cfg);
+                }
+                "notifications.ttl_secs" => {
+                    let secs = value
+                        .parse::<u64>()
+                        .map_err(|_| format!("segundos inválidos: {value}"))?;
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.notifications.ttl_secs = secs.clamp(1, 60);
+                    self.set_config(cfg);
+                }
                 "dock.activate" => {
                     let margin = value
                         .parse::<u32>()

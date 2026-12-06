@@ -5,9 +5,11 @@ Páginas de ajustes con navegación lateral (feature `config-panel`, comando `--
 Plan: Fase 6.5 de `docs/WIDGETS_PLAN.md`. Guía visual: `docs/config-panel-mockup.html` (líneas de
 diseño, no medidas).
 
-**Estado: panel de solo lectura con una página interactiva.** Muestra los valores reales de la
-configuración cargada y, en la página **Switcher**, permite cambiar el estilo de `Alt+Tab` en vivo.
-El cambio se encola como `tune:switcher.style=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
+**Estado: panel de solo lectura con controles en vivo.** Muestra los valores reales de la
+configuración cargada y permite cambiar en vivo: el estilo de `Alt+Tab` (Switcher), `notifications.ttl_secs` (selector −/+,
+1 a 60 s) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
+selectores segmentados y −/+ con los mismos límites que `config.rs`).
+Cada cambio se encola como `tune:<clave>=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
 con `apply_tune()`; no se escribe `config.toml`. Editar y guardar (`toml_edit`) sigue sin estar hecho.
 
 ## Qué hay
