@@ -363,6 +363,13 @@ fn demo_snapshot() -> HyprlandSnapshot {
 
 /// Traduce `movewindow address:<addr> <ws>` al dispatcher Lua de Hyprland 0.57.
 /// `follow = false` deja el foco donde está: el overview sigue abierto.
+/// Comando de la UI para mover una ventana a un workspace; `Ipc::dispatch` lo traduce a
+/// `hl.dsp.window.move` (ver `move_window_request`). Un único sitio para el formato: si cambia
+/// aquí y allí a la vez, el test lo ata.
+pub fn move_window_command(address: &str, ws: u32) -> String {
+    format!("movewindow address:{address} {ws}")
+}
+
 fn move_window_request(command: &str) -> Option<String> {
     let rest = command.strip_prefix("movewindow address:")?;
     let (address, ws) = rest.split_once(' ')?;
@@ -391,6 +398,14 @@ mod tests {
             .collect();
         occupied.sort_unstable();
         assert_eq!(occupied, vec![1, 2]);
+    }
+
+    #[test]
+    fn move_window_command_is_what_the_dispatcher_translates() {
+        let request = move_window_request(&move_window_command("0xabc", 3)).unwrap();
+        assert!(request.contains("workspace = 3") && request.contains("address:0xabc"));
+        // El formato que usaba un consumidor duplicado no se reconoce: no debe volver.
+        assert!(move_window_request("movewindow address:0xabc workspace:3").is_none());
     }
 
     #[test]

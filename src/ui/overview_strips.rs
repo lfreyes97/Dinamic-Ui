@@ -2,7 +2,7 @@
 
 use super::nav::window_rect;
 use super::overlay::{mini_window, monitor_rect, pointer_moved};
-use super::overview::{current_ws, strip_ids, OverviewKind};
+use super::overview::{current_ws, draw_drag_ghost, strip_ids, track_window_drag, OverviewKind};
 use super::overview_model as model;
 use super::*;
 use crate::config::Side;
@@ -80,6 +80,7 @@ fn thumb(
     id: u32,
     index: usize,
     palette: Palette,
+    targets: &[(u32, egui::Rect)],
 ) {
     let active_ws = id == current_ws(state);
     let resp = ui.interact(
@@ -91,7 +92,10 @@ fn thumb(
         state.overview.selected = index;
     }
     let selected = state.overview.selected == index;
-    let (width, color) = if active_ws {
+    let is_target = state.overview.drop_target == Some(id);
+    let (width, color) = if is_target {
+        (2.0, palette.accent)
+    } else if active_ws {
         (1.0, Palette::with_alpha(palette.accent, 150))
     } else if selected {
         (1.5, palette.text)
@@ -103,7 +107,7 @@ fn thumb(
     ui.painter().rect(
         rect,
         CornerRadius::same(Radius::of(Radius::SM)),
-        if active_ws {
+        if active_ws || is_target {
             Palette::with_alpha(crate::theme::mix(palette.raised, palette.accent, 0.12), 240)
         } else if selected || resp.hovered() {
             Palette::with_alpha(palette.pressed, 245)
@@ -139,7 +143,18 @@ fn thumb(
         let win = &windows[j];
         let r = window_rect(win, monitor, mon, 3.0);
         if r.width() > 0.0 && r.height() > 0.0 {
-            mini_window(ui, r, win.address == active_address, false, 2);
+            let response = ui.interact(
+                r,
+                ui.scope_id().with(("ov-strip-win", &win.address)),
+                egui::Sense::click_and_drag(),
+            );
+            mini_window(ui, r, win.address == active_address, response.hovered(), 2);
+            track_window_drag(ui, state, &response, &win.address, id, targets);
+            // Un clic sobre la ventanita vale como un clic en la miniatura: cambia de workspace.
+            if response.clicked() {
+                state.shared.overview_workspace = Some(id);
+                state.overview.overview = false;
+            }
         }
     }
     text_at(
@@ -167,7 +182,7 @@ fn thumb(
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    if resp.clicked() {
+    if resp.clicked() && state.overview.drag.is_none() {
         state.shared.overview_workspace = Some(id);
         state.overview.overview = false;
     }
@@ -249,21 +264,19 @@ pub(super) fn draw_strip_h(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
         state.overview.strip_offset = state.overview.strip_offset.saturating_sub(1);
     }
     cursor += nav + gap;
-    for (i, id) in visible.iter().enumerate() {
-        thumb(
-            ui,
-            state,
-            egui::Rect::from_min_size(
-                egui::pos2(
-                    cursor + i as f32 * (thumb_sz.x + gap),
-                    cy - thumb_sz.y / 2.0,
-                ),
-                thumb_sz,
-            ),
-            *id,
-            offset + i,
-            palette,
-        );
+    let targets: Vec<(u32, egui::Rect)> = visible
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let min = egui::pos2(
+                cursor + i as f32 * (thumb_sz.x + gap),
+                cy - thumb_sz.y / 2.0,
+            );
+            (*id, egui::Rect::from_min_size(min, thumb_sz))
+        })
+        .collect();
+    for (i, (id, r)) in targets.iter().enumerate() {
+        thumb(ui, state, *r, *id, offset + i, palette, &targets);
     }
     cursor += thumbs_w + gap;
     if nav_button(
@@ -276,6 +289,7 @@ pub(super) fn draw_strip_h(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
         let max_offset = all.len().saturating_sub(capacity);
         state.overview.strip_offset = (state.overview.strip_offset + 1).min(max_offset);
     }
+    draw_drag_ghost(ui, state, palette);
 }
 
 /// Franja vertical de workspaces (izquierda o derecha).
@@ -327,21 +341,19 @@ pub(super) fn draw_strip_v(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
         state.overview.strip_offset = state.overview.strip_offset.saturating_sub(1);
     }
     cursor += nav + gap;
-    for (i, id) in visible.iter().enumerate() {
-        thumb(
-            ui,
-            state,
-            egui::Rect::from_min_size(
-                egui::pos2(
-                    cx - thumb_sz.x / 2.0,
-                    cursor + i as f32 * (thumb_sz.y + gap),
-                ),
-                thumb_sz,
-            ),
-            *id,
-            offset + i,
-            palette,
-        );
+    let targets: Vec<(u32, egui::Rect)> = visible
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let min = egui::pos2(
+                cx - thumb_sz.x / 2.0,
+                cursor + i as f32 * (thumb_sz.y + gap),
+            );
+            (*id, egui::Rect::from_min_size(min, thumb_sz))
+        })
+        .collect();
+    for (i, (id, r)) in targets.iter().enumerate() {
+        thumb(ui, state, *r, *id, offset + i, palette, &targets);
     }
     cursor += thumbs_h + gap;
     if nav_button(
@@ -354,4 +366,5 @@ pub(super) fn draw_strip_v(ui: &mut egui::Ui, state: &mut UiState, palette: Pale
         let max_offset = all.len().saturating_sub(capacity);
         state.overview.strip_offset = (state.overview.strip_offset + 1).min(max_offset);
     }
+    draw_drag_ghost(ui, state, palette);
 }

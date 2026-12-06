@@ -809,8 +809,7 @@ impl DinamicUi {
         // Drag & drop del overview: la UI solo dejó la pareja (ventana, destino).
         #[cfg(feature = "overview")]
         if let Some((address, ws)) = self.ui_state.shared.overview_move.take() {
-            self.ipc
-                .dispatch(&format!("movewindow address:{address} {ws}"));
+            self.ipc.dispatch(&ipc::move_window_command(&address, ws));
             // Refrescar clientes ya en el próximo frame, no dentro de 400 ms.
             self.last_clients_query = Instant::now() - Duration::from_millis(400);
         }

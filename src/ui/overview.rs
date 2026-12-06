@@ -131,6 +131,41 @@ pub(super) fn card_at(cards: &[(u32, egui::Rect)], pos: egui::Pos2) -> Option<u3
         .map(|(id, _)| *id)
 }
 
+/// Un paso del arrastre de una ventana: empieza, sigue al puntero resaltando la card destino y,
+/// al soltar sobre otra distinta, deja la orden de mover en `Shared` (la ejecuta `main`). Lo
+/// comparten la rejilla y las franjas para que no puedan comportarse distinto.
+pub(super) fn track_window_drag(
+    ui: &egui::Ui,
+    state: &mut UiState,
+    response: &egui::Response,
+    address: &str,
+    from_ws: u32,
+    targets: &[(u32, egui::Rect)],
+) {
+    if response.drag_started() {
+        state.overview.drag = Some(OverviewDrag {
+            address: address.to_string(),
+            from_ws,
+        });
+    }
+    if response.dragged() {
+        let pos = ui.input(|i| i.pointer.latest_pos());
+        let from = state.overview.drag.as_ref().map(|d| d.from_ws);
+        state.overview.drop_target = pos
+            .and_then(|p| card_at(targets, p))
+            .filter(|ws| from.is_some_and(|f| f != *ws));
+    }
+    if response.drag_stopped() {
+        let drag = state.overview.drag.take();
+        let target = state.overview.drop_target.take();
+        if let (Some(drag), Some(target)) = (drag, target) {
+            if drag.from_ws != target {
+                state.shared.overview_move = Some((drag.address, target));
+            }
+        }
+    }
+}
+
 /// Abre una vista (o cambia de vista si ya estaba abierta) con la selección inicial.
 pub(super) fn open(state: &mut UiState, kind: OverviewKind) {
     state.bar.show_panel = false;
@@ -514,31 +549,7 @@ fn draw_workspaces(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
             if response.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             }
-            if response.drag_started() {
-                state.overview.drag = Some(OverviewDrag {
-                    address: win.address.clone(),
-                    from_ws: *id,
-                });
-            }
-            if response.dragged() {
-                let pos = ui.input(|i| i.pointer.latest_pos());
-                state.overview.drop_target = pos.and_then(|p| card_at(&cards, p)).filter(|ws| {
-                    state
-                        .overview
-                        .drag
-                        .as_ref()
-                        .is_some_and(|d| d.from_ws != *ws)
-                });
-            }
-            if response.drag_stopped() {
-                let drag = state.overview.drag.take();
-                let target = state.overview.drop_target.take();
-                if let (Some(drag), Some(target)) = (drag, target) {
-                    if drag.from_ws != target {
-                        state.shared.overview_move = Some((drag.address, target));
-                    }
-                }
-            }
+            track_window_drag(ui, state, &response, &win.address, *id, &cards);
             if response.clicked() {
                 state.shared.overview_focus = Some(win.address.clone());
             }
@@ -546,7 +557,27 @@ fn draw_workspaces(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
         }
     }
 
-    // Fantasma del arrastre: sigue al puntero y muestra qué ventana se mueve.
+    draw_drag_ghost(ui, state, palette);
+
+    if query.is_empty() {
+        hint_bar(
+            ui,
+            safe,
+            &[
+                ("← →", "navega"),
+                ("↵", "abre"),
+                ("arrastra", "mueve de workspace"),
+                ("1–9", "salta"),
+                ("Esc", "cierra"),
+            ],
+        );
+    } else {
+        hint_bar(ui, safe, &[("↵", "enfoca la primera"), ("Esc", "limpia")]);
+    }
+}
+
+/// Fantasma del arrastre: sigue al puntero y muestra qué ventana se mueve.
+pub(super) fn draw_drag_ghost(ui: &mut egui::Ui, state: &UiState, palette: Palette) {
     if let Some(drag) = state.overview.drag.clone() {
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
@@ -579,22 +610,6 @@ fn draw_workspaces(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
                 palette.text,
             );
         }
-    }
-
-    if query.is_empty() {
-        hint_bar(
-            ui,
-            safe,
-            &[
-                ("← →", "navega"),
-                ("↵", "abre"),
-                ("arrastra", "mueve de workspace"),
-                ("1–9", "salta"),
-                ("Esc", "cierra"),
-            ],
-        );
-    } else {
-        hint_bar(ui, safe, &[("↵", "enfoca la primera"), ("Esc", "limpia")]);
     }
 }
 

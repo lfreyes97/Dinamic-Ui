@@ -25,7 +25,9 @@ y clic para enfocar. Es un **modo** más del shell, no una ventana aparte.
    cada una con rectángulos de ventana en su posición relativa (esquemático; sin
    miniaturas en vivo todavía).
 4. Clic en una ventana → enfocar y cerrar. Clic en un workspace → cambiar y cerrar.
-   `Esc` o clic fuera → cerrar.
+   `Esc` o clic fuera → cerrar. Arrastrar la miniatura de una ventana y soltarla
+   sobre otra tarjeta (o sobre otra miniatura de las franjas) la mueve a ese
+   workspace; la tarjeta destino se resalta y una miniatura flotante sigue al cursor.
 
 ### Fase 2 — Búsqueda de apps
 
@@ -114,7 +116,8 @@ diseño sin Hyprland. No es una prueba automática (no compara imágenes): sirve
       poder probarlo.
 - [ ] **Varios monitores**: `ClientInfo` no trae el monitor, así que las ventanas de otro monitor
       se escalan con el tamaño del actual.
-- [ ] Arrastrar una ventana a otro workspace.
+- [x] Arrastrar una ventana a otro workspace (rejilla y franjas; `ipc.rs` traduce
+      `movewindow address:… workspace:N` a la API Lua de Hyprland).
 - [ ] Miniaturas en vivo (Fase 3 de arriba) y hot corner.
 - [ ] Verificación en el R7 de lo que la vista previa no cubre: el fundido y el deslizamiento
       (son animaciones), el teclado exclusivo y el comportamiento con varios monitores. El

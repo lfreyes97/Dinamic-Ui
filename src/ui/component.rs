@@ -962,8 +962,14 @@ impl Component for Overview {
             if ov.overview { 1.0 } else { 0.0 },
             ctx.dt * 7.0,
         );
-        if !ov.overview && ov.progress <= 0.0 && !ov.query.is_empty() {
-            ov.query.clear();
+        if !ov.overview && ov.progress <= 0.0 {
+            if !ov.query.is_empty() {
+                ov.query.clear();
+            }
+            // Si el overview se cierra a mitad de un arrastre, no dejamos el
+            // gesto colgado esperando un release que puede no llegar.
+            ov.drag = None;
+            ov.drop_target = None;
         }
         dirty |= (ov.progress - before).abs() > 0.0005;
         if let Some(address) = state.shared.overview_focus.take() {
