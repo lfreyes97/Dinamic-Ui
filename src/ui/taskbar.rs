@@ -57,7 +57,7 @@ pub fn taskbar_rect(state: &UiState, screen_w: i32, screen_h: i32) -> (i32, i32,
     let size = cfg.size as i32;
     // Solo se ceden las reservas perpendiculares: la reserva de este lado es
     // la de la propia barra y no debe desplazarla.
-    let [top, _, bottom, _] = super::reservations(state);
+    let [top, _, bottom, _] = super::reserve::reservations_without_taskbar(state);
     match cfg.side {
         Side::Bottom => (0, screen_h - size, screen_w, size),
         Side::Top => (0, top, screen_w, size),
@@ -69,7 +69,7 @@ pub fn taskbar_rect(state: &UiState, screen_w: i32, screen_h: i32) -> (i32, i32,
 /// Zona sensible aunque esté oculta: una franja fina en el borde.
 pub fn hot_rect(state: &UiState, screen_w: i32, screen_h: i32) -> (i32, i32, i32, i32) {
     let cfg = &state.shared.config.taskbar;
-    let [top, _, bottom, _] = super::reservations(state);
+    let [top, _, bottom, _] = super::reserve::reservations_without_taskbar(state);
     match cfg.side {
         Side::Bottom => (0, screen_h - HOT, screen_w, HOT),
         Side::Top => (0, top, screen_w, HOT),

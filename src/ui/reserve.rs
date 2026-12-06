@@ -9,16 +9,10 @@ pub type Edges = [i32; 4];
 
 /// Zonas que reservan los componentes activos: topbar y taskbar (esta última
 /// solo si no es autohide y ya pasó la mitad de su animación de entrada).
-#[cfg_attr(
-    not(any(feature = "topbar", feature = "taskbar")),
-    allow(unused_variables, unused_mut)
-)]
+/// Si coinciden en un borde se suman: la taskbar queda pegada a la topbar, no debajo de ella.
+#[cfg_attr(not(feature = "taskbar"), allow(unused_mut))]
 pub fn reservations(state: &UiState) -> Edges {
-    let mut zones = [0i32; 4];
-    #[cfg(feature = "topbar")]
-    if state.topbar.enabled {
-        zones[0] = state.shared.config.topbar.height as i32;
-    }
+    let mut zones = reservations_without_taskbar(state);
     #[cfg(feature = "taskbar")]
     if state.taskbar.enabled
         && !state.shared.config.taskbar.autohide
@@ -32,7 +26,19 @@ pub fn reservations(state: &UiState) -> Edges {
             Side::Bottom => 2,
             Side::Left => 3,
         };
-        zones[edge] = zones[edge].max(size);
+        zones[edge] += size;
+    }
+    zones
+}
+
+/// Reservas sin la taskbar (solo la topbar). La taskbar se coloca con estas: su propia reserva
+/// no debe desplazarla.
+#[cfg_attr(not(feature = "topbar"), allow(unused_variables, unused_mut))]
+pub fn reservations_without_taskbar(state: &UiState) -> Edges {
+    let mut zones = [0i32; 4];
+    #[cfg(feature = "topbar")]
+    if state.topbar.enabled {
+        zones[0] = state.shared.config.topbar.height as i32;
     }
     zones
 }
@@ -110,6 +116,34 @@ mod tests {
         assert_eq!(reservations(&state), [34, 0, 0, 0], "progress 0.4");
         state.taskbar.progress = 0.6;
         assert_eq!(reservations(&state), [34, 48, 0, 0], "progress 0.6");
+
+        let mut cfg = crate::config::get().as_ref().clone();
+        cfg.taskbar.side = Side::Top;
+        crate::config::set(cfg);
+        state.shared.config = crate::config::get();
+        assert_eq!(
+            reservations(&state),
+            [82, 0, 0, 0],
+            "topbar + taskbar arriba se suman"
+        );
+        assert_eq!(
+            reservations_without_taskbar(&state),
+            [34, 0, 0, 0],
+            "sin la taskbar: solo la topbar"
+        );
+        // La barra arriba queda pegada a la topbar y no se desplaza su propio grosor.
+        assert_eq!(
+            crate::ui::taskbar::taskbar_rect(&state, 1366, 768),
+            (0, 34, 1366, 48),
+            "taskbar arriba bajo la topbar"
+        );
+        state.topbar.enabled = false;
+        assert_eq!(reservations(&state), [48, 0, 0, 0], "taskbar sola arriba");
+        assert_eq!(
+            crate::ui::taskbar::taskbar_rect(&state, 1366, 768),
+            (0, 0, 1366, 48),
+            "taskbar sola arriba empieza en y = 0"
+        );
     }
 
     #[cfg(all(feature = "topbar", feature = "taskbar"))]
