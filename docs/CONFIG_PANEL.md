@@ -11,7 +11,7 @@ configuración cargada y permite cambiar en vivo: el estilo de `Alt+Tab` (Switch
 la paleta se reconstruye al instante) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
 selectores segmentados y −/+ con los mismos límites que `config.rs`).
 Cada cambio se encola como `tune:<clave>=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
-con `apply_tune()`; no se escribe `config.toml`. Editar y guardar (`toml_edit`) sigue sin estar hecho.
+con `apply_tune()`; no se escribe `config.toml`. Para conservarlos hay un botón **Guardar** (ver «Persistencia»).
 
 ## Qué hay
 
@@ -79,6 +79,28 @@ Lista de `dinamic-ui --<comando>` con su descripción. **Espejo a mano** de `Com
 no que coincidan con `control.rs`. No se inventan atajos de teclado: los keybinds de Hyprland no
 están en este repositorio.
 
+## Persistencia
+
+El pie del panel tiene el botón **Guardar (N)**: escribe en `config.toml` los cambios que hiciste
+desde el panel (`N` = cambios pendientes; solo cuentan las claves guardables). También se puede
+pedir con `--tune=config.save=1`. El previewer nunca escribe el archivo.
+
+- **Qué se guarda** (`persist::KEYS`): `taskbar.*`, `topbar.*`, `bar.max_state`, `sizes.*`,
+  `notifications.ttl_secs`, `theme.scheme|contrast_correction|accent` y `switcher.style`. No se
+  guarda `workspaces.layout` (es una acción de Hyprland, no configuración).
+- **Comentarios y orden**: se editan con `toml_edit`; el valor cambia en su sitio y conserva el
+  comentario de su línea. Un archivo con `[tabla]` en línea no se reescribe (se avisa).
+- **Seguridad**: el resultado se valida con el mismo `Config` que lee el shell; la versión anterior
+  queda en `config.toml.bak` (solo la última); la escritura es atómica (temporal + `rename`). Un
+  archivo que no es TOML válido nunca se pisa.
+- **Archivo inexistente**: se crea **mínimo** (encabezado + solo lo guardado), no desde
+  `config.example.toml`, porque la plantilla trae valores activos (dock, tema…) que cambiarían la
+  sesión sin avisar.
+- **Variables `DINAMIC_UI_*`** (`BAR_H`, `PANEL_H`, `THEME`, `SWITCHER_STYLE`, `SWITCHER_ANIMATION`)
+  siguen mandando sobre el archivo al cargar; el pie lo avisa si alguna está definida.
+- **Límite conocido**: en un archivo sin ninguna tabla (solo comentarios), las tablas nuevas se
+  escriben **encima** de esos comentarios, no debajo.
+
 ## Qué no es real (y por qué)
 
 El mockup tiene controles que la configuración actual no tiene. No se muestran como si
@@ -99,9 +121,9 @@ funcionaran, y tampoco se inventa su valor:
 
 ## Pendiente
 
-- [ ] **Editar y guardar `config.toml` conservando comentarios** con `toml_edit`. Es el trabajo
-      grande: tocar el archivo del usuario sin perder sus comentarios, validar antes de escribir,
-      y recargar con `--reload`. Hoy la página es de solo lectura a propósito.
+- [x] ~~Editar y guardar `config.toml` conservando comentarios~~ (botón Guardar; ver «Persistencia»).
+      Falta: recargar la vista de `config.toml` tras guardar y guardar los ajustes que hoy no
+      tienen clave en `--tune` (dock, overview, workspaces).
 - [ ] **Validar el archivo** antes de mostrarlo como «válido»: hoy se muestra el texto tal cual,
       sin comprobar que el TOML parsea (el shell conserva la configuración anterior si falla).
 - [ ] **Derivar `COMMANDS` de `src/control.rs`** en lugar de copiarla.

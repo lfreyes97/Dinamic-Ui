@@ -32,6 +32,26 @@ pub struct ConfigPanelState {
     pub page: usize,
     /// `config.toml` tal como estaba al abrir el panel. Se lee una vez por apertura, no por frame.
     pub file: Option<ConfigFile>,
+    /// Cambios hechos desde el panel que aún no están en `config.toml`: `(clave, valor)` con las
+    /// claves de `--tune`, el último valor de cada una. Solo entran las que se pueden guardar.
+    pub unsaved: Vec<(String, String)>,
+    /// Resultado del último guardado, para el pie del panel.
+    pub save_status: Option<String>,
+}
+
+/// Anota un cambio `clave=valor` hecho desde el panel para guardarlo después. Ignora lo que no
+/// se puede persistir (p. ej. `workspaces.layout`) y sustituye el valor anterior de la misma clave.
+pub fn record_unsaved(unsaved: &mut Vec<(String, String)>, tune: &str) {
+    let Some((key, value)) = tune.split_once('=') else {
+        return;
+    };
+    if !crate::persist::is_persistable(key) {
+        return;
+    }
+    match unsaved.iter_mut().find(|(k, _)| k == key) {
+        Some(entry) => entry.1 = value.to_string(),
+        None => unsaved.push((key.to_string(), value.to_string())),
+    }
 }
 
 impl ConfigPanelState {
@@ -664,9 +684,21 @@ pub(super) fn draw(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
         ws_layouts: &state.shared.system.workspace_layouts,
     };
     if let Some(tune) = content(ui, &rects, &view, page) {
+        record_unsaved(&mut state.config_panel.unsaved, &tune);
+        state.config_panel.save_status = None;
         state.shared.pending_tune.push(tune);
     }
-    footer(ui, &rects, s, p);
+    let unsaved = state.config_panel.unsaved.len();
+    if footer(
+        ui,
+        &rects,
+        s,
+        p,
+        unsaved,
+        state.config_panel.save_status.as_deref(),
+    ) {
+        state.shared.pending_tune.push("config.save=1".to_string());
+    }
     if let Some(next) = picked {
         state.config_panel.page = index_of(next);
     }
@@ -820,16 +852,79 @@ fn header(ui: &egui::Ui, rect: Rect, v: &View, page: Page) {
     );
 }
 
-fn footer(ui: &egui::Ui, r: &Rects, s: f32, p: Palette) {
+/// Pie del panel: botón «Guardar», estado de los cambios y ayuda de teclado. Devuelve `true` si
+/// se pulsó «Guardar» con cambios pendientes.
+fn footer(
+    ui: &egui::Ui,
+    r: &Rects,
+    s: f32,
+    p: Palette,
+    unsaved: usize,
+    status: Option<&str>,
+) -> bool {
     ui.painter().line_segment(
         [r.foot.left_top(), r.foot.right_top()],
         Stroke::new(1.0, p.border),
     );
+    let enabled = unsaved > 0;
+    let label = if enabled {
+        format!("Guardar ({unsaved})")
+    } else {
+        "Guardar".to_string()
+    };
+    let size = vec2(104.0 * s, (r.foot.height() - 14.0 * s).max(20.0));
+    let button = Rect::from_min_size(
+        pos2(r.foot.min.x + PAD * s, r.foot.center().y - size.y / 2.0),
+        size,
+    );
+    let resp = ui.interact(
+        button,
+        ui.scope_id().with("config-save"),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let fill = if !enabled {
+        p.badge
+    } else if resp.is_pointer_button_down_on() {
+        p.pressed
+    } else if resp.hovered() {
+        p.hover
+    } else {
+        p.accent_soft
+    };
+    ui.painter().rect(
+        button,
+        CornerRadius::same(Radius::of(Radius::SM)),
+        fill,
+        Stroke::new(1.0, if enabled { p.accent } else { p.border }),
+        StrokeKind::Middle,
+    );
     text_at(
         ui,
-        pos2(r.foot.min.x + PAD * s, r.foot.center().y),
+        button.center(),
+        Align2::CENTER_CENTER,
+        label,
+        TEXT_CAPTION * s,
+        if enabled { p.accent } else { p.muted },
+    );
+    if enabled && resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let note = match (enabled, status) {
+        (true, _) => format!("{unsaved} cambio(s) sin guardar · valen solo en esta sesión"),
+        (false, Some(status)) => status.to_string(),
+        (false, None) => {
+            "Los cambios en vivo valen solo en esta sesión hasta que guardes".to_string()
+        }
+    };
+    text_at(
+        ui,
+        pos2(button.max.x + 12.0 * s, r.foot.center().y),
         Align2::LEFT_CENTER,
-        "Switcher: cambios en vivo · el resto es solo lectura",
+        note,
         TEXT_CAPTION * s,
         p.muted,
     );
@@ -841,6 +936,7 @@ fn footer(ui: &egui::Ui, r: &Rects, s: f32, p: Palette) {
         TEXT_CAPTION * s,
         p.dim,
     );
+    enabled && resp.clicked()
 }
 
 /// Devuelve el estilo elegido en una página interactiva, si la hubo.
@@ -2046,6 +2142,24 @@ impl Component for ConfigPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn record_unsaved_keeps_the_last_value_and_skips_non_persistable() {
+        let mut list = Vec::new();
+        record_unsaved(&mut list, "sizes.bar_h=36");
+        record_unsaved(&mut list, "topbar.enabled=on");
+        record_unsaved(&mut list, "sizes.bar_h=40");
+        record_unsaved(&mut list, "workspaces.layout=master");
+        record_unsaved(&mut list, "config.save=1");
+        record_unsaved(&mut list, "sin igual");
+        assert_eq!(
+            list,
+            vec![
+                ("sizes.bar_h".to_string(), "40".to_string()),
+                ("topbar.enabled".to_string(), "on".to_string())
+            ]
+        );
+    }
 
     #[test]
     fn every_offered_layout_is_a_known_layout_id() {

@@ -32,6 +32,7 @@ pub mod launcher;
 pub mod needs;
 #[cfg(feature = "notifications")]
 pub mod notifications;
+pub mod persist;
 pub mod power;
 // Criterio de búsqueda compartido por el command menu y Actividades.
 #[cfg(any(feature = "command-menu", feature = "activities"))]

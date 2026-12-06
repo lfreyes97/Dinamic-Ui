@@ -398,6 +398,35 @@ impl DinamicUi {
         }
     }
 
+    /// Escribe en `config.toml` los cambios que el panel tiene sin guardar (botón «Guardar»,
+    /// o `--tune=config.save=1`). El resultado queda en el pie del panel.
+    #[cfg(feature = "config-panel")]
+    fn save_config(&mut self) {
+        let panel = &mut self.ui_state.config_panel;
+        let status = match config::path()
+            .ok_or_else(|| "XDG_CONFIG_HOME no definido".to_string())
+            .and_then(|path| dinamic_ui::persist::save_to(&path, &panel.unsaved).map(|()| path))
+        {
+            Ok(path) => {
+                panel.unsaved.clear();
+                let mut msg = format!("Guardado en {}", path.display());
+                let masked = dinamic_ui::persist::env_overrides(|n| std::env::var_os(n).is_some());
+                if !masked.is_empty() {
+                    msg.push_str(&format!(
+                        " · ojo: {} manda sobre el archivo",
+                        masked.join(", ")
+                    ));
+                }
+                msg
+            }
+            Err(e) => {
+                eprintln!("[dinamic-ui] guardar config: {e}");
+                format!("No se guardó: {e}")
+            }
+        };
+        panel.save_status = Some(status);
+    }
+
     /// Reconstruye la paleta desde la config en memoria (`--tune=theme.*`).
     fn refresh_palette(&mut self) {
         self.palette = Palette::load();
@@ -553,6 +582,12 @@ impl DinamicUi {
                     };
                     self.set_config(cfg);
                     self.refresh_palette();
+                }
+                "config.save" => {
+                    #[cfg(feature = "config-panel")]
+                    self.save_config();
+                    #[cfg(not(feature = "config-panel"))]
+                    return Err("el panel de configuración no está compilado".to_string());
                 }
                 "workspaces.layout" => {
                     // Solo ids conocidos: Hyprland acepta cualquier cadena sin validarla.
