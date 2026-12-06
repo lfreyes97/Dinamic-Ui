@@ -602,6 +602,10 @@ struct View<'a> {
     screen: Rect,
     cfg: &'a Config,
     file: Option<&'a ConfigFile>,
+    /// `general:layout` real de Hyprland, si ya se leyó.
+    layout: Option<&'a str>,
+    /// Layout real de cada workspace existente (ver `SystemInfo::workspace_layouts`).
+    ws_layouts: &'a [(u32, String)],
 }
 
 /// Valor de un control de solo lectura en una fila.
@@ -656,6 +660,8 @@ pub(super) fn draw(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
         screen,
         cfg: state.shared.config.as_ref(),
         file: state.config_panel.file.as_ref(),
+        layout: state.shared.system.layout.as_deref(),
+        ws_layouts: &state.shared.system.workspace_layouts,
     };
     if let Some(tune) = content(ui, &rects, &view, page) {
         state.shared.pending_tune.push(tune);
@@ -864,7 +870,7 @@ fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<String> {
         Page::Bars => return bars_page(ui, v),
         Page::Overviews => overviews_page(ui, v),
         Page::Dashboard => dashboard_page(ui, v),
-        Page::Workspaces => workspaces_page(ui, v),
+        Page::Workspaces => return workspaces_page(ui, v),
         Page::Notifications => return notifications_page(ui, v),
         Page::Dock => dock_page(ui, v),
         Page::Switcher => return switcher_page(ui, v),
@@ -1273,8 +1279,67 @@ fn dashboard_page(ui: &mut egui::Ui, v: &View) {
     });
 }
 
-fn workspaces_page(ui: &mut egui::Ui, v: &View) {
+/// Layout managers de Hyprland que el shell sabe aplicar: etiqueta y valor de `general:layout`.
+/// Los ids tienen que estar en `ipc::LAYOUT_MANAGERS` (hay un test).
+const LAYOUTS: [(&str, &str); 3] = [
+    ("Dwindle", "dwindle"),
+    ("Master", "master"),
+    ("Scrolling", "scrolling"),
+];
+
+/// Layout real de un workspace, si Hyprland lo lista.
+fn workspace_layout(ws_layouts: &[(u32, String)], id: u32) -> Option<&str> {
+    ws_layouts
+        .iter()
+        .find(|(ws, _)| *ws == id)
+        .map(|(_, layout)| layout.as_str())
+}
+
+fn workspaces_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p, ws) = (v.s, v.p, &v.cfg.workspaces);
+    let mut tune = None;
+    card(ui, s, "Layout global", p, |ui| {
+        let edit = setting_row(
+            ui,
+            s,
+            "Layout manager",
+            "general:layout, se aplica con hyprctl eval; no se guarda en tu hyprland.lua",
+            Control::Options(
+                LAYOUTS
+                    .iter()
+                    .map(|(label, id)| (*label, v.layout == Some(*id)))
+                    .collect(),
+            ),
+            p,
+        );
+        if let Some(i) = edit.choice() {
+            tune = Some(format!("workspaces.layout={}", LAYOUTS[i].1));
+        }
+        if v.layout.is_none() {
+            setting_row(
+                ui,
+                s,
+                "Layout actual",
+                "",
+                Control::Muted("sin leer (¿hyprctl disponible?)".to_string()),
+                p,
+            );
+        }
+    });
+    card(ui, s, "Layout por workspace", p, |ui| {
+        for id in 1..=ws.count {
+            let hint = if id == 1 {
+                "tiledLayout real de Hyprland (solo lectura por ahora)"
+            } else {
+                ""
+            };
+            let control = match workspace_layout(v.ws_layouts, id) {
+                Some(layout) => Control::Text(layout.to_string()),
+                None => Control::Muted("sin crear".to_string()),
+            };
+            setting_row(ui, s, &format!("Workspace {id}"), hint, control, p);
+        }
+    });
     card(ui, s, "General", p, |ui| {
         setting_row(
             ui,
@@ -1299,6 +1364,7 @@ fn workspaces_page(ui: &mut egui::Ui, v: &View) {
             setting_row(ui, s, &format!("Workspace {id}"), hint, control, p);
         }
     });
+    tune
 }
 
 fn notifications_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
@@ -1953,6 +2019,12 @@ impl Component for ConfigPanel {
         state.config_panel.open
     }
 
+    /// La página Workspaces muestra el layout real de Hyprland: con el panel abierto se lee.
+    fn needs(&self, state: &UiState) -> crate::needs::Needs {
+        use crate::needs::{Need, Needs};
+        Needs::NONE.with(Need::Layout, state.config_panel.open)
+    }
+
     fn on_command(&mut self, command: &str, state: &mut UiState) -> bool {
         if command != "config-panel" {
             return false;
@@ -1974,6 +2046,22 @@ impl Component for ConfigPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_offered_layout_is_a_known_layout_id() {
+        for (_, id) in LAYOUTS {
+            assert!(crate::ipc::is_layout_manager(id), "{id}");
+        }
+        assert!(!crate::ipc::is_layout_manager("monocle; reload"));
+    }
+
+    #[test]
+    fn workspace_layout_looks_up_by_id() {
+        let layouts = vec![(2, "dwindle".to_string()), (10, "master".to_string())];
+        assert_eq!(workspace_layout(&layouts, 10), Some("master"));
+        assert_eq!(workspace_layout(&layouts, 3), None);
+        assert_eq!(workspace_layout(&[], 1), None);
+    }
 
     #[test]
     fn stepped_clamps_and_ignores_no_ops() {

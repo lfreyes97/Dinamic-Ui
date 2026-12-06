@@ -554,6 +554,16 @@ impl DinamicUi {
                     self.set_config(cfg);
                     self.refresh_palette();
                 }
+                "workspaces.layout" => {
+                    // Solo ids conocidos: Hyprland acepta cualquier cadena sin validarla.
+                    if !ipc::is_layout_manager(value) {
+                        return Err(format!("layout desconocido: {value}"));
+                    }
+                    self.ui_state
+                        .shared
+                        .pending_spawns
+                        .push(ipc::layout_command(value));
+                }
                 "dock.activate" => {
                     let margin = value
                         .parse::<u32>()

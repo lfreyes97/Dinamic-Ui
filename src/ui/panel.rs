@@ -60,11 +60,7 @@ const LAYOUT_IDS: [Option<&str>; 4] = [Some("dwindle"), Some("master"), Some("sc
 
 /// Comando que cambia `general:layout` en tiempo de ejecución (config Lua).
 pub(super) fn layout_command(id: &str) -> Vec<String> {
-    vec![
-        "hyprctl".to_string(),
-        "eval".to_string(),
-        format!("hl.config({{ general = {{ layout = \"{id}\" }} }})"),
-    ]
+    crate::ipc::layout_command(id)
 }
 
 /// Índice del preset que corresponde a un valor de `general:layout`.

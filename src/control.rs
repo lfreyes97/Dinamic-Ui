@@ -15,7 +15,7 @@ pub const TUNE_KEYS: &str = "taskbar.side=top|right|bottom|left · taskbar.size=
     taskbar.enabled=on|off · taskbar.tools=on|off · taskbar.align=center|start|end · \
     bar.max_state=notch|compact|bar|panel · \
     sizes.bar_h|panel_h|island_w|bar_w=<px> · notifications.ttl_secs=<1-60> · \
-    theme.scheme=<nombre> · theme.contrast_correction=on|off · theme.accent=default|base08..base0F · dock.activate=<px> · dock.hold=<px> · \
+    workspaces.layout=dwindle|master|scrolling · theme.scheme=<nombre> · theme.contrast_correction=on|off · theme.accent=default|base08..base0F · dock.activate=<px> · dock.hold=<px> · \
     needs.hold=<segundos> · \
     switcher.style=cards|filmstrip|grid|list|stack|windows|cascade";
 

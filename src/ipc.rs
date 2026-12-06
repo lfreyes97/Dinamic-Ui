@@ -15,6 +15,25 @@ use std::{
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
+/// Layout managers de Hyprland que el shell sabe aplicar (valores de `general:layout`).
+pub const LAYOUT_MANAGERS: [&str; 3] = ["dwindle", "master", "scrolling"];
+
+/// ¿Es `id` un layout que se puede aplicar? Hyprland acepta cualquier cadena sin validarla,
+/// por eso solo se envían ids de `LAYOUT_MANAGERS`.
+pub fn is_layout_manager(id: &str) -> bool {
+    LAYOUT_MANAGERS.contains(&id)
+}
+
+/// Comando que cambia `general:layout` en tiempo de ejecución (config Lua de Hyprland 0.57:
+/// `hyprctl keyword` ya no existe). `id` debe pasar `is_layout_manager`.
+pub fn layout_command(id: &str) -> Vec<String> {
+    vec![
+        "hyprctl".to_string(),
+        "eval".to_string(),
+        format!("hl.config({{ general = {{ layout = \"{id}\" }} }})"),
+    ]
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HyprlandSnapshot {
     pub workspace: String,

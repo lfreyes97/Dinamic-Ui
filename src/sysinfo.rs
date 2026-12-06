@@ -65,6 +65,9 @@ pub struct SystemInfo {
     pub display: Option<String>,
     /// Valor actual de `general:layout` en Hyprland.
     pub layout: Option<String>,
+    /// Layout real de cada workspace existente (`tiledLayout` de `hyprctl -j workspaces`),
+    /// ordenado por id. Hyprland solo lista los workspaces que existen; los especiales se omiten.
+    pub workspace_layouts: Vec<(u32, String)>,
     /// Perfil de energía activo (`powerprofilesctl get`), p. ej. `balanced`.
     pub power_profile: Option<String>,
     /// Fondo actual del primer monitor (`awww query`).
@@ -171,6 +174,7 @@ fn read(needs: Needs) -> SystemInfo {
     }
     if needs.get(Need::Layout) {
         info.layout = read_layout();
+        info.workspace_layouts = read_workspace_layouts();
     }
     if needs.get(Need::Power) {
         info.power_profile = read_power_profile();
@@ -352,6 +356,54 @@ fn read_layout() -> Option<String> {
     let json: serde_json::Value =
         serde_json::from_str(&run("hyprctl", &["-j", "getoption", "general:layout"])?).ok()?;
     json["str"].as_str().map(|s| s.trim().to_string())
+}
+
+fn read_workspace_layouts() -> Vec<(u32, String)> {
+    run("hyprctl", &["-j", "workspaces"])
+        .map(|json| parse_workspace_layouts(&json))
+        .unwrap_or_default()
+}
+
+/// Extrae `(id, tiledLayout)` de la respuesta de `hyprctl -j workspaces`, sin los workspaces
+/// especiales (id negativo) y ordenado por id.
+fn parse_workspace_layouts(json: &str) -> Vec<(u32, String)> {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str(json) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(u32, String)> = items
+        .iter()
+        .filter_map(|item| {
+            let id = u32::try_from(item["id"].as_i64()?)
+                .ok()
+                .filter(|id| *id > 0)?;
+            let layout = item["tiledLayout"].as_str()?.trim();
+            (!layout.is_empty()).then(|| (id, layout.to_string()))
+        })
+        .collect();
+    out.sort_unstable_by_key(|(id, _)| *id);
+    out
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::parse_workspace_layouts;
+
+    #[test]
+    fn parses_per_workspace_layouts() {
+        let json = r#"[
+            {"id": 10, "tiledLayout": "master"},
+            {"id": 2, "tiledLayout": "dwindle"},
+            {"id": -98, "tiledLayout": "dwindle"},
+            {"id": 3},
+            {"id": 4, "tiledLayout": ""}
+        ]"#;
+        assert_eq!(
+            parse_workspace_layouts(json),
+            vec![(2, "dwindle".to_string()), (10, "master".to_string())]
+        );
+        assert!(parse_workspace_layouts("no es json").is_empty());
+        assert!(parse_workspace_layouts("{}").is_empty());
+    }
 }
 
 #[cfg(all(test, feature = "wallpaper"))]

@@ -7,7 +7,7 @@ diseño, no medidas).
 
 **Estado: panel de solo lectura con controles en vivo.** Muestra los valores reales de la
 configuración cargada y permite cambiar en vivo: el estilo de `Alt+Tab` (Switcher), `notifications.ttl_secs` (selector −/+,
-1 a 60 s), la página **Tema y colores** (esquema incluido, corrección de contraste y slot de acento;
+1 a 60 s), el **layout manager global** de Hyprland (página Workspaces; se aplica con `hyprctl eval` y no se guarda en `hyprland.lua`), la página **Tema y colores** (esquema incluido, corrección de contraste y slot de acento;
 la paleta se reconstruye al instante) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
 selectores segmentados y −/+ con los mismos límites que `config.rs`).
 Cada cambio se encola como `tune:<clave>=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
@@ -55,6 +55,7 @@ Todos los valores vienen de `state.shared.config` (tipo `Config`), salvo lo indi
 | Barras · taskbar | activa, lado, grosor y autohide | `taskbar.enabled`, `side`, `size`, `autohide` |
 | Overviews | lado y tamaño de las dos franjas; el tamaño muestra el porcentaje y los píxeles reales en esta pantalla | `overview.strip_h_side`, `strip_h_height`, `strip_v_side`, `strip_v_width` |
 | Workspaces | número y nombre de cada workspace (o «sin nombre») | `workspaces.count`, `workspaces.names` |
+| Workspaces · layout | layout manager global (chips Dwindle/Master/Scrolling, **en vivo**) y el `tiledLayout` real de cada workspace (solo lectura) | `general:layout` y `hyprctl -j workspaces` vía `SystemInfo` |
 | Notificaciones | tiempo en la isla | `notifications.ttl_secs` |
 | Dock | activado y apps fijadas | `dock.enabled`, `dock.pinned` |
 | Switcher | estilo activo y siete chips cliqueables | `switcher.style` |
