@@ -107,6 +107,25 @@ pub fn builtin_scheme(name: &str) -> Option<Base16> {
     Some(slots.map(c))
 }
 
+/// Nombres de los esquemas incluidos, tal como se escriben en `theme.scheme`.
+pub fn builtin_names() -> impl Iterator<Item = &'static str> {
+    BLACK_METAL_VARIANTS.iter().map(|(name, _, _)| *name)
+}
+
+/// Nombre canónico del esquema incluido que designa `spec` (`"Bathory"` → `black-metal-bathory`).
+/// `None` si no es uno incluido (p. ej. la ruta a un archivo).
+pub fn builtin_name(spec: &str) -> Option<&'static str> {
+    let wanted = normalize_name(spec);
+    builtin_names().find(|n| *n == wanted)
+}
+
+/// `true` si `spec` es un slot base16 escrito como `base0B` (lo que acepta `theme.accent`
+/// además de un hex).
+pub fn is_slot_name(spec: &str) -> bool {
+    let spec = spec.trim().to_lowercase();
+    spec.starts_with("base") && slot_index(&spec).is_some()
+}
+
 /// "Bathory", "bathory" y "black-metal-bathory" son el mismo esquema.
 fn normalize_name(name: &str) -> String {
     let n = name.trim().to_lowercase().replace([' ', '_'], "-");
@@ -631,6 +650,24 @@ base0F: "444444"
         p.accent = c(0x123456);
         set_current(p);
         assert_eq!(hex(current().accent), "123456");
+    }
+
+    #[test]
+    fn builtin_name_normalizes_and_rejects_unknown() {
+        assert_eq!(builtin_name("Bathory"), Some("black-metal-bathory"));
+        assert_eq!(builtin_name("black-metal"), Some("black-metal"));
+        assert_eq!(builtin_name("black metal venom"), Some("black-metal-venom"));
+        assert_eq!(builtin_name("~/esquema.yaml"), None);
+        assert_eq!(builtin_names().count(), 11);
+    }
+
+    #[test]
+    fn is_slot_name_requires_the_base_prefix() {
+        assert!(is_slot_name("base0B"));
+        assert!(is_slot_name(" BASE08 "));
+        assert!(!is_slot_name("0B"));
+        assert!(!is_slot_name("base10"));
+        assert!(!is_slot_name("dd9999"));
     }
 
     #[test]

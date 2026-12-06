@@ -860,7 +860,7 @@ fn content(ui: &mut egui::Ui, r: &Rects, v: &View, page: Page) -> Option<String>
 
 fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<String> {
     match page {
-        Page::Theme => theme_page(ui, v),
+        Page::Theme => return theme_page(ui, v),
         Page::Bars => return bars_page(ui, v),
         Page::Overviews => overviews_page(ui, v),
         Page::Dashboard => dashboard_page(ui, v),
@@ -876,8 +876,19 @@ fn page_body(ui: &mut egui::Ui, page: Page, v: &View) -> Option<String> {
 
 // ── Páginas ─────────────────────────────────────────────────────────────
 
-fn theme_page(ui: &mut egui::Ui, v: &View) {
+/// Nombre corto de un esquema incluido: `black-metal-bathory` → `bathory`.
+fn scheme_short(name: &str) -> &str {
+    name.strip_prefix("black-metal-").unwrap_or(name)
+}
+
+/// Slots que se ofrecen como acento (los de color de base16).
+const ACCENT_SLOTS: [&str; 8] = [
+    "base08", "base09", "base0A", "base0B", "base0C", "base0D", "base0E", "base0F",
+];
+
+fn theme_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p, t) = (v.s, v.p, &v.cfg.theme);
+    let mut tune = None;
     card(ui, s, "Esquema", p, |ui| {
         setting_row(
             ui,
@@ -887,24 +898,73 @@ fn theme_page(ui: &mut egui::Ui, v: &View) {
             Control::Text(scheme_label(t)),
             p,
         );
-        setting_row(
+        // `None` si el esquema viene de un archivo: ningún chip queda marcado.
+        let active = crate::theme::builtin_name(
+            t.scheme
+                .as_deref()
+                .or(t.name.as_deref())
+                .unwrap_or("black-metal"),
+        );
+        let names: Vec<&str> = crate::theme::builtin_names().collect();
+        ui.add_space(6.0 * s);
+        for (row, group) in names.chunks(4).enumerate() {
+            let chips: Vec<(&str, bool)> = group
+                .iter()
+                .map(|n| (scheme_short(n), Some(*n) == active))
+                .collect();
+            if let Some(i) = chip_row(ui, s, p, &format!("scheme{row}"), &chips) {
+                tune = Some(format!("theme.scheme={}", group[i]));
+            }
+            ui.add_space(8.0 * s);
+        }
+        let edit = setting_row(
             ui,
             s,
             "Corrección de contraste",
-            "Sube texto e indicadores hasta 4,5:1 y 3:1 (WCAG)",
-            Control::Switch(t.contrast_correction),
+            "theme.contrast_correction: sube texto e indicadores hasta 4,5:1 y 3:1 (WCAG)",
+            Control::Toggle(t.contrast_correction),
             p,
         );
+        if edit.step() != 0 {
+            let next = if t.contrast_correction { "off" } else { "on" };
+            tune = Some(format!("theme.contrast_correction={next}"));
+        }
         setting_row(
             ui,
             s,
             "Acento",
-            "theme.accent: un slot base16 o RRGGBB",
+            "theme.accent: un slot base16 (también acepta RRGGBB en config.toml)",
             Control::Text(
                 t.accent
                     .clone()
                     .unwrap_or_else(|| "base0B (por defecto)".into()),
             ),
+            p,
+        );
+        let accent = t.accent.as_deref().map(|a| a.trim().to_lowercase());
+        let mut items: Vec<(&str, bool)> = vec![("defecto", accent.is_none())];
+        items.extend(
+            ACCENT_SLOTS
+                .iter()
+                .map(|slot| (*slot, accent.as_deref() == Some(&slot.to_lowercase()))),
+        );
+        ui.add_space(6.0 * s);
+        for (row, group) in items.chunks(5).enumerate() {
+            if let Some(i) = chip_row(ui, s, p, &format!("accent{row}"), group) {
+                let value = match group[i].0 {
+                    "defecto" => "default",
+                    slot => slot,
+                };
+                tune = Some(format!("theme.accent={value}"));
+            }
+            ui.add_space(8.0 * s);
+        }
+        setting_row(
+            ui,
+            s,
+            "Aplicación",
+            "Cambio inmediato en memoria; para conservarlo, edita [theme] en config.toml",
+            Control::Muted("sin guardar en disco".to_string()),
             p,
         );
     });
@@ -925,6 +985,7 @@ fn theme_page(ui: &mut egui::Ui, v: &View) {
         }
     });
     card(ui, s, "Paleta en uso", p, |ui| palette_grid(ui, s, p));
+    tune
 }
 
 fn palette_grid(ui: &mut egui::Ui, s: f32, p: Palette) {
@@ -1345,35 +1406,35 @@ fn switcher_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     picked.map(|style| format!("switcher.style={style}"))
 }
 
-/// Fila de chips; devuelve el valor del que se hizo clic.
-fn style_chips(
+/// Fila de chips; devuelve el índice del que se hizo clic. `id` distingue filas con chips de
+/// igual etiqueta.
+fn chip_row(
     ui: &mut egui::Ui,
     s: f32,
     p: Palette,
-    styles: &'static [(&'static str, WindowSwitcherStyle)],
-    current: WindowSwitcherStyle,
-) -> Option<&'static str> {
+    id: &str,
+    chips: &[(&str, bool)],
+) -> Option<usize> {
     let h = 30.0 * s;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     let gap = 6.0 * s;
-    let widths = styles
-        .iter()
-        .map(|(name, _)| (name.len() as f32 * 6.2 + 20.0) * s)
-        .collect::<Vec<_>>();
     let mut x = rect.min.x;
     let mut picked = None;
-    for ((name, style), w) in styles.iter().zip(widths) {
+    for (i, (label, selected)) in chips.iter().enumerate() {
+        let w = (label.len() as f32 * 6.2 + 20.0) * s;
         let chip = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, h));
         x += w + gap;
-        let selected = *style == current;
         let resp = ui.interact(
             chip,
-            ui.scope_id().with(("config-style", *name)),
+            ui.scope_id().with(("config-chip", id, i)),
             Sense::click(),
         );
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
         let fill = if resp.is_pointer_button_down_on() {
             p.pressed
-        } else if selected {
+        } else if *selected {
             p.accent
         } else if resp.hovered() {
             p.hover
@@ -1384,22 +1445,34 @@ fn style_chips(
             chip,
             CornerRadius::same(Radius::of(Radius::SM)),
             fill,
-            Stroke::new(1.0, if selected { p.accent } else { p.border }),
+            Stroke::new(1.0, if *selected { p.accent } else { p.border }),
             StrokeKind::Middle,
         );
         text_at(
             ui,
             chip.center(),
             Align2::CENTER_CENTER,
-            *name,
+            *label,
             TEXT_CAPTION * s,
-            if selected { p.solid() } else { p.text },
+            if *selected { p.solid() } else { p.text },
         );
         if resp.clicked() {
-            picked = Some(*name);
+            picked = Some(i);
         }
     }
     picked
+}
+
+/// Fila de chips del switcher; devuelve el valor del que se hizo clic.
+fn style_chips(
+    ui: &mut egui::Ui,
+    s: f32,
+    p: Palette,
+    styles: &'static [(&'static str, WindowSwitcherStyle)],
+    current: WindowSwitcherStyle,
+) -> Option<&'static str> {
+    let chips: Vec<(&str, bool)> = styles.iter().map(|(n, st)| (*n, *st == current)).collect();
+    chip_row(ui, s, p, "switcher", &chips).map(|i| styles[i].0)
 }
 
 fn keys_page(ui: &mut egui::Ui, v: &View) {

@@ -7,7 +7,8 @@ diseño, no medidas).
 
 **Estado: panel de solo lectura con controles en vivo.** Muestra los valores reales de la
 configuración cargada y permite cambiar en vivo: el estilo de `Alt+Tab` (Switcher), `notifications.ttl_secs` (selector −/+,
-1 a 60 s) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
+1 a 60 s), la página **Tema y colores** (esquema incluido, corrección de contraste y slot de acento;
+la paleta se reconstruye al instante) y **toda la página Barras** (techo de expansión, tamaños, topbar y taskbar; interruptores,
 selectores segmentados y −/+ con los mismos límites que `config.rs`).
 Cada cambio se encola como `tune:<clave>=<valor>` en `Shared.pending_tune` y `main.rs` lo aplica
 con `apply_tune()`; no se escribe `config.toml`. Editar y guardar (`toml_edit`) sigue sin estar hecho.
@@ -85,8 +86,9 @@ funcionaran, y tampoco se inventa su valor:
 - **Dashboard**: `config.toml` no tiene sección de dashboard. La página dice que su diseño y sus
   widgets se decidirán con `layout.toml` (Fase 6.3).
 - **Overviews**: «estilo por defecto» y «animación de entrada» no existen en `OverviewConfig`.
-- **Tema**: las tarjetas de «Paleta base16» del mockup se sustituyen por el esquema como texto;
-  la lista de esquemas incluidos no está en la configuración.
+- **Tema**: los esquemas incluidos se eligen con chips (`theme::builtin_names()`). Un esquema desde
+  archivo y los overrides de token (`surface`, `border`, `badge`, `text`, `muted`) o un acento en hex
+  se muestran pero solo se editan en `config.toml`: no hay selector de color.
 - **Workspaces**: el interruptor «Nombres» del mockup no existe; los nombres se listan.
 - **Notificaciones**: «No molestar», «Posición» y el estado del servidor freedesktop no están en
   la configuración.

@@ -398,6 +398,12 @@ impl DinamicUi {
         }
     }
 
+    /// Reconstruye la paleta desde la config en memoria (`--tune=theme.*`).
+    fn refresh_palette(&mut self) {
+        self.palette = Palette::load();
+        self.ui_state.shared.palette = self.palette;
+    }
+
     /// Cicla el estilo del switcher por el mismo camino que `--tune`.
     fn cycle_switcher_style(&mut self) {
         let style = self.ui_state.shared.config.switcher.style.next();
@@ -517,6 +523,36 @@ impl DinamicUi {
                     let mut cfg = (*self.ui_state.shared.config).clone();
                     cfg.notifications.ttl_secs = secs.clamp(1, 60);
                     self.set_config(cfg);
+                }
+                "theme.scheme" => {
+                    let name = theme::builtin_name(value)
+                        .ok_or_else(|| format!("esquema desconocido: {value}"))?;
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.theme.scheme = Some(name.to_string());
+                    cfg.theme.name = None;
+                    self.set_config(cfg);
+                    self.refresh_palette();
+                }
+                "theme.contrast_correction" => {
+                    let on = match value {
+                        "on" | "true" | "1" => true,
+                        "off" | "false" | "0" => false,
+                        other => return Err(format!("booleano inválido: {other}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.theme.contrast_correction = on;
+                    self.set_config(cfg);
+                    self.refresh_palette();
+                }
+                "theme.accent" => {
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.theme.accent = match value {
+                        "default" => None,
+                        slot if theme::is_slot_name(slot) => Some(slot.to_string()),
+                        other => return Err(format!("acento inválido: {other}")),
+                    };
+                    self.set_config(cfg);
+                    self.refresh_palette();
                 }
                 "dock.activate" => {
                     let margin = value
