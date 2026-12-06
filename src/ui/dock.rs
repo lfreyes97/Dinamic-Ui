@@ -32,10 +32,6 @@ const ITEM: f32 = 42.0;
 const GAP: f32 = 6.0;
 const H: f32 = 56.0;
 const BOTTOM: f32 = 10.0;
-/// Margen horizontal de la franja de activación alrededor del ancho del dock.
-const ACTIVATE_MARGIN_X: i32 = 32;
-/// Margen de la zona de permanencia alrededor del dock desplegado.
-const PERSIST_MARGIN: i32 = 12;
 /// Alto de la franja inferior que despliega el dock cuando está oculto.
 const ACTIVATE_H: i32 = 24;
 
@@ -103,17 +99,23 @@ pub(super) fn activate_zone(
     dock: egui::Rect,
     screen_w: i32,
     screen_h: i32,
+    margin_x: i32,
 ) -> (i32, i32, i32, i32) {
-    let x = (dock.min.x as i32 - ACTIVATE_MARGIN_X).max(0);
-    let right = (dock.max.x as i32 + ACTIVATE_MARGIN_X).min(screen_w);
+    let x = (dock.min.x as i32 - margin_x).max(0);
+    let right = (dock.max.x as i32 + margin_x).min(screen_w);
     (x, screen_h - ACTIVATE_H, (right - x).max(1), ACTIVATE_H)
 }
 
 /// Zona de PERMANENCIA una vez visible: el dock y un margen, sin ocupar todo el borde.
-pub(super) fn persist_zone(dock: egui::Rect, screen_w: i32, screen_h: i32) -> (i32, i32, i32, i32) {
-    let x = (dock.min.x as i32 - PERSIST_MARGIN).max(0);
-    let right = (dock.max.x as i32 + PERSIST_MARGIN).min(screen_w);
-    let y = (dock.min.y as i32 - PERSIST_MARGIN).max(0);
+pub(super) fn persist_zone(
+    dock: egui::Rect,
+    screen_w: i32,
+    screen_h: i32,
+    margin: i32,
+) -> (i32, i32, i32, i32) {
+    let x = (dock.min.x as i32 - margin).max(0);
+    let right = (dock.max.x as i32 + margin).min(screen_w);
+    let y = (dock.min.y as i32 - margin).max(0);
     (x, y, (right - x).max(1), (screen_h - y).max(1))
 }
 

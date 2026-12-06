@@ -30,7 +30,7 @@ pub struct UpdateCtx {
 /// Histéresis del autohide con zonas acotadas al ancho del dock: la franja de
 /// activación es corta y, una vez visible, la permanencia cubre el dock más un
 /// margen. Ambas viven en `dock.rs` para que dibujo, entrada y detección no
-/// puedan desincronizarse.
+/// puedan desincronizarse. `margins` es `(activación, permanencia)`.
 #[cfg(feature = "dock")]
 fn dock_should_show(
     visible: bool,
@@ -39,7 +39,9 @@ fn dock_should_show(
     screen_w: i32,
     screen_h: i32,
     dock: Option<egui::Rect>,
+    margins: (i32, i32),
 ) -> bool {
+    let (activate_margin, persist_margin) = margins;
     if forced {
         return true;
     }
@@ -47,9 +49,9 @@ fn dock_should_show(
         return visible;
     };
     let (zx, zy, zw, zh) = if visible {
-        super::dock::persist_zone(dock, screen_w, screen_h)
+        super::dock::persist_zone(dock, screen_w, screen_h, persist_margin)
     } else {
-        super::dock::activate_zone(dock, screen_w, screen_h)
+        super::dock::activate_zone(dock, screen_w, screen_h, activate_margin)
     };
     x >= zx && x < zx + zw && y >= zy && y < zy + zh
 }
@@ -848,7 +850,12 @@ impl Component for Dock {
             Vec::new()
         } else {
             match super::dock::dock_rect(state, screen_w, screen_h) {
-                Some(dock) => vec![super::dock::persist_zone(dock, screen_w, screen_h)],
+                Some(dock) => vec![super::dock::persist_zone(
+                    dock,
+                    screen_w,
+                    screen_h,
+                    state.shared.dock_persist_margin,
+                )],
                 None => Vec::new(),
             }
         }
@@ -874,6 +881,10 @@ impl Component for Dock {
                 ctx.screen_w,
                 ctx.screen_h,
                 dock,
+                (
+                    state.shared.dock_activate_margin,
+                    state.shared.dock_persist_margin,
+                ),
             );
             if visible != state.dock.dock_visible {
                 state.dock.dock_visible = visible;
@@ -1313,7 +1324,8 @@ mod dock_tests {
             Some((900, H - 20)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(!dock_should_show(
             false,
@@ -1321,7 +1333,8 @@ mod dock_tests {
             Some((100, H - 20)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(!dock_should_show(
             false,
@@ -1329,7 +1342,8 @@ mod dock_tests {
             Some((1150, H - 20)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(!dock_should_show(
             false,
@@ -1337,7 +1351,8 @@ mod dock_tests {
             Some((900, H - 30)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
     }
 
@@ -1350,7 +1365,8 @@ mod dock_tests {
             Some((900, H - 65)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(dock_should_show(
             true,
@@ -1358,7 +1374,8 @@ mod dock_tests {
             Some((900, H - 24)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(!dock_should_show(
             true,
@@ -1366,7 +1383,8 @@ mod dock_tests {
             Some((100, H - 24)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
         assert!(!dock_should_show(
             true,
@@ -1374,14 +1392,31 @@ mod dock_tests {
             Some((900, H - 80)),
             W,
             H,
-            Some(d)
+            Some(d),
+            (32, 12),
         ));
     }
 
     #[test]
     fn env_var_fuerza_visible() {
         let d = dock();
-        assert!(dock_should_show(false, true, Some((0, 0)), W, H, Some(d)));
-        assert!(dock_should_show(true, true, Some((0, 0)), W, H, Some(d)));
+        assert!(dock_should_show(
+            false,
+            true,
+            Some((0, 0)),
+            W,
+            H,
+            Some(d),
+            (32, 12),
+        ));
+        assert!(dock_should_show(
+            true,
+            true,
+            Some((0, 0)),
+            W,
+            H,
+            Some(d),
+            (32, 12),
+        ));
     }
 }
