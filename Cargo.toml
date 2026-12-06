@@ -45,8 +45,10 @@ dock = ["icons"]
 # Taskbar estilo Windows: reutiliza el dock y arrastra las vistas que abren sus
 # botones de sistema (Inicio, Buscar, Ver tareas) para que nunca queden inertes.
 taskbar = ["dock", "activities", "overview", "command-menu"]
+# Miniaturas reales de ventana (`grim -T`) para los overviews, ver `docs/OVERVIEW.md`.
+previews = ["dep:image"]
 # Overview de workspaces: rejilla de pantalla completa y franjas acoplables.
-overview = ["icons"]
+overview = ["icons", "previews"]
 # Switchers de ventana (Alt+Tab) y workspace (Super+Tab), sobre el modelo de clientes.
 switcher = ["icons", "overview"]
 # OSD de volumen y brillo: barra efímera sobre el shell (ver docs/OSD.md).

@@ -34,6 +34,8 @@ pub mod needs;
 pub mod notifications;
 pub mod persist;
 pub mod power;
+#[cfg(feature = "previews")]
+pub mod previews;
 // Criterio de búsqueda compartido por el command menu y Actividades.
 #[cfg(any(feature = "command-menu", feature = "activities"))]
 pub mod search;

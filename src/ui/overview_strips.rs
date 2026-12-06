@@ -1,8 +1,10 @@
 //! Franjas acopladas del overview de workspaces (horizontal y vertical).
 
 use super::nav::window_rect;
-use super::overlay::{mini_window, monitor_rect, pointer_moved};
-use super::overview::{current_ws, draw_drag_ghost, strip_ids, track_window_drag, OverviewKind};
+use super::overlay::{monitor_rect, pointer_moved};
+use super::overview::{
+    current_ws, draw_drag_ghost, strip_ids, track_window_drag, window_thumb, OverviewKind,
+};
 use super::overview_model as model;
 use super::*;
 use crate::config::Side;
@@ -148,7 +150,15 @@ fn thumb(
                 ui.scope_id().with(("ov-strip-win", &win.address)),
                 egui::Sense::click_and_drag(),
             );
-            mini_window(ui, r, win.address == active_address, response.hovered(), 2);
+            window_thumb(
+                ui,
+                state,
+                &win.address,
+                r,
+                win.address == active_address,
+                response.hovered(),
+                2,
+            );
             track_window_drag(ui, state, &response, &win.address, id, targets);
             // Un clic sobre la ventanita vale como un clic en la miniatura: cambia de workspace.
             if response.clicked() {

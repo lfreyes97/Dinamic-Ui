@@ -5,7 +5,7 @@
 use smithay_client_toolkit::seat::keyboard::Keysym;
 
 use super::nav::{step, window_rect, Dir};
-use super::overlay::{hint_bar, mini_window, pointer_moved, search_pill};
+use super::overlay::{hint_bar, mini_window, mini_window_preview, pointer_moved, search_pill};
 use super::overview_model as model;
 use super::*;
 
@@ -51,6 +51,10 @@ pub struct OverviewState {
     pub drag: Option<OverviewDrag>,
     /// Workspace resaltado como destino mientras se arrastra.
     pub drop_target: Option<u32>,
+    /// Capturas reales de ventana (hilo propio; ver `crate::previews`).
+    pub previews: crate::previews::Previews,
+    /// Textura de la captura de cada ventana, por `address`.
+    pub preview_textures: std::collections::HashMap<String, egui::TextureHandle>,
 }
 
 impl OverviewState {
@@ -511,13 +515,28 @@ fn draw_workspaces(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
                 ui.scope_id().with(("overview-win", &win.address)),
                 egui::Sense::click_and_drag(),
             );
-            mini_window(
+            let has_preview = window_thumb(
                 ui,
+                state,
+                &win.address,
                 rect,
                 win.address == active_address,
                 response.hovered(),
                 3,
             );
+            if has_preview && rect.height() > 30.0 {
+                // Barra bajo el icono y el título: legibles sobre la captura.
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 18.0)),
+                    CornerRadius {
+                        nw: 3,
+                        ne: 3,
+                        sw: 0,
+                        se: 0,
+                    },
+                    Palette::with_alpha(palette.raised, 215),
+                );
+            }
             let icon_center = rect.min + egui::vec2(9.0, 9.0);
             if let Some(texture) = state.shared.icon(ui.ctx(), &win.class) {
                 egui::Image::new(egui::load::SizedTexture::new(
@@ -588,6 +607,19 @@ pub(super) fn draw_drag_ghost(ui: &mut egui::Ui, state: &UiState, palette: Palet
                 .find(|c| c.address == drag.address)
                 .map(|c| c.title.clone())
                 .unwrap_or_default();
+            if let Some(texture) = state.overview.preview_textures.get(&drag.address) {
+                // La ventana real, no una etiqueta: ~170 px de ancho siguiendo al cursor.
+                let size = texture.size_vec2();
+                let w = 170.0;
+                let rect = egui::Rect::from_center_size(
+                    pos + egui::vec2(0.0, -w * size.y / size.x.max(1.0) / 2.0 - 8.0),
+                    egui::vec2(w, w * size.y / size.x.max(1.0)),
+                );
+                ui.set_opacity(0.92);
+                mini_window_preview(ui, rect, texture, true, false, 4);
+                ui.set_opacity(1.0);
+                return;
+            }
             let ghost =
                 egui::Rect::from_center_size(pos + egui::vec2(0.0, -18.0), egui::vec2(150.0, 32.0));
             ui.painter().rect_filled(
@@ -613,8 +645,70 @@ pub(super) fn draw_drag_ghost(ui: &mut egui::Ui, state: &UiState, palette: Palet
     }
 }
 
+/// Ventana dentro de una miniatura: su captura real si ya la hay y, si no, el rectángulo
+/// esquemático. Devuelve `true` si pintó la captura.
+pub(super) fn window_thumb(
+    ui: &egui::Ui,
+    state: &UiState,
+    address: &str,
+    rect: egui::Rect,
+    active: bool,
+    hovered: bool,
+    radius: u8,
+) -> bool {
+    match state.overview.preview_textures.get(address) {
+        Some(texture) => {
+            mini_window_preview(ui, rect, texture, active, hovered, radius);
+            true
+        }
+        None => {
+            mini_window(ui, rect, active, hovered, radius);
+            false
+        }
+    }
+}
+
+/// Cada cuánto se recaptura una ventana mientras el overview está abierto.
+const PREVIEW_REFRESH: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Recoge las capturas terminadas (a textura) y pide las de las ventanas que faltan o han
+/// caducado. Con `overview.previews = false` no captura y suelta las texturas.
+fn sync_previews(ctx: &egui::Context, state: &mut UiState) {
+    let ov = &mut state.overview;
+    for preview in ov.previews.drain() {
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [preview.width as usize, preview.height as usize],
+            &preview.rgba,
+        );
+        let handle = ctx.load_texture(
+            format!("preview-{}", preview.address),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        ov.preview_textures.insert(preview.address, handle);
+    }
+    if !state.shared.config.overview.previews {
+        ov.preview_textures.clear();
+        return;
+    }
+    let windows = || {
+        state
+            .shared
+            .clients
+            .iter()
+            .filter(|c| c.mapped && c.workspace > 0)
+    };
+    for client in windows() {
+        ov.previews.request(&client.address, PREVIEW_REFRESH);
+    }
+    // Ventanas que ya no existen: fuera sus texturas.
+    ov.preview_textures
+        .retain(|address, _| windows().any(|c| &c.address == address));
+}
+
 /// Punto de entrada: despacha a la vista de overview elegida.
 pub(super) fn draw_overview(ui: &mut egui::Ui, state: &mut UiState, palette: Palette) {
+    sync_previews(ui.ctx(), state);
     match state.overview.kind {
         OverviewKind::Workspaces => draw_workspaces(ui, state, palette),
         OverviewKind::StripH => super::overview_strips::draw_strip_h(ui, state, palette),

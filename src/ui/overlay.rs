@@ -155,6 +155,31 @@ pub(super) fn mini_window(
     );
 }
 
+/// Ventana con su captura real: la imagen llena el rectángulo y el borde marca hover o activa.
+pub(super) fn mini_window_preview(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    texture: &egui::TextureHandle,
+    active: bool,
+    hovered: bool,
+    radius: u8,
+) {
+    let p = pal();
+    let corners = CornerRadius::same(radius);
+    egui::Image::new(egui::load::SizedTexture::new(texture.id(), rect.size()))
+        .corner_radius(corners)
+        .paint_at(ui, rect);
+    let stroke = if hovered {
+        Stroke::new(1.5, p.text)
+    } else if active {
+        Stroke::new(1.5, Palette::with_alpha(p.accent, 200))
+    } else {
+        Stroke::new(1.0, Palette::sheen(40))
+    };
+    ui.painter()
+        .rect_stroke(rect, corners, stroke, StrokeKind::Middle);
+}
+
 /// Imagen del monitor (mismo aspecto que la pantalla) centrada dentro de `area`.
 pub(super) fn monitor_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
     let (w, h) = if area.width() / area.height().max(1.0) > aspect {

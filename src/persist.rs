@@ -48,6 +48,7 @@ const KEYS: &[(&str, Kind)] = &[
     ("overview.strip_h_height", Kind::Size),
     ("overview.strip_v_width", Kind::Size),
     ("workspaces.count", Kind::Int),
+    ("overview.previews", Kind::Bool),
 ];
 
 /// Contenido de un `config.toml` nuevo: solo lo que se guarde, nada más.

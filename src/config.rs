@@ -204,6 +204,9 @@ pub struct OverviewConfig {
     /// Ancho de la franja vertical: fracción del ancho de pantalla (`0.1667` = 1/6, por
     /// defecto) o píxeles (`228`).
     pub strip_v_width: StripSize,
+    /// Miniaturas reales de las ventanas (captura con `grim`). Apagado: rectángulos
+    /// esquemáticos y no se captura nada.
+    pub previews: bool,
 }
 
 impl Default for OverviewConfig {
@@ -213,6 +216,7 @@ impl Default for OverviewConfig {
             strip_v_side: Side::Right,
             strip_h_height: StripSize::Fraction(1.0 / 5.0),
             strip_v_width: StripSize::Fraction(1.0 / 6.0),
+            previews: true,
         }
     }
 }

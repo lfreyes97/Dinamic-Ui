@@ -583,6 +583,16 @@ impl DinamicUi {
                     self.set_config(cfg);
                     self.refresh_palette();
                 }
+                "overview.previews" => {
+                    let on = match value {
+                        "on" | "true" | "1" => true,
+                        "off" | "false" | "0" => false,
+                        other => return Err(format!("booleano inválido: {other}")),
+                    };
+                    let mut cfg = (*self.ui_state.shared.config).clone();
+                    cfg.overview.previews = on;
+                    self.set_config(cfg);
+                }
                 "overview.strip_h_side" | "overview.strip_v_side" => {
                     let horizontal = key == "overview.strip_h_side";
                     let side = match (horizontal, value) {

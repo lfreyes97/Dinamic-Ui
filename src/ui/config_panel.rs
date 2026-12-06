@@ -1330,6 +1330,20 @@ fn bars_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
 fn overviews_page(ui: &mut egui::Ui, v: &View) -> Option<String> {
     let (s, p, o) = (v.s, v.p, v.cfg.overview);
     let mut tune = None;
+    card(ui, s, "Miniaturas", p, |ui| {
+        let edit = setting_row(
+            ui,
+            s,
+            "Capturas reales de ventana",
+            "overview.previews: captura con grim el contenido de todas las ventanas, también las de otros workspaces",
+            Control::Toggle(o.previews),
+            p,
+        );
+        if edit.step() != 0 {
+            let next = if o.previews { "off" } else { "on" };
+            tune = Some(format!("overview.previews={next}"));
+        }
+    });
     card(ui, s, "Franjas", p, |ui| {
         const H_SIDES: [(Side, &str); 2] = [(Side::Top, "top"), (Side::Bottom, "bottom")];
         const V_SIDES: [(Side, &str); 2] = [(Side::Left, "left"), (Side::Right, "right")];

@@ -34,10 +34,22 @@ y clic para enfocar. Es un **modo** más del shell, no una ventana aparte.
 - Campo de texto arriba; lista de `.desktop` ya escaneada por `appicons.rs`.
 - Escribir filtra; `Enter` lanza la app; flechas navegan.
 
-### Fase 3 — Miniaturas en vivo (opcional)
+### Fase 3 — Miniaturas reales de ventana ✅ (con `grim`)
 
-- `ext-image-copy-capture-v1` / `wlr-screencopy` vía `wayland-protocols`.
-- Es la parte más pesada: se evaluará coste antes de añadirla.
+- Feature `previews` (la activa `overview`) y `[overview] previews = true`. **Captura el contenido
+  de todas las ventanas, también las de otros workspaces**; `previews = false` o sin `grim`
+  vuelve a los rectángulos esquemáticos y no captura nada.
+- `src/previews.rs`: un hilo propio captura cada ventana con `grim -T <stableId>` (PPM por stdout)
+  y la reduce a 384 px de ancho; `hyprctl -j clients` da el `stableId` de cada `address`. La UI
+  pide con `Previews::request` y recoge con `drain`, nunca ejecuta nada. Solo se captura con un
+  overview abierto, y cada ventana se refresca cada 5 s.
+- Se pintan dentro de cada ventanita de la rejilla y de las franjas, y el fantasma del arrastre
+  es la captura real. Un `grim` ausente apaga el módulo (se avisa una vez por stderr).
+- Medido en este equipo: ~45 ms por ventana de 1080p, también para workspaces no visibles.
+  No se sabe si la imagen de un workspace oculto es la última que dibujó la ventana.
+- No cubre Actividades (`activities.rs` sigue con rectángulos).
+- Alternativa descartada por ahora: hablar `ext-image-copy-capture` directamente (sin proceso
+  externo, pero con bastante código Wayland).
 
 ### Fase 4 — Pulido
 
